@@ -2,6 +2,7 @@ import React from 'react';
 import { MapPin } from 'lucide-react';
 import CartaConsegnaFattorino from './CartaConsegnaFattorino';
 import { raggruppaPerZona } from '@/lib/zoneConsegne';
+import { prossimaConsegna } from '@/lib/giroFattorino';
 
 /* Le consegne del giro, divise per via.
 
@@ -13,6 +14,9 @@ import { raggruppaPerZona } from '@/lib/zoneConsegne';
 export default function ListaConsegneFattorino({ consegne = [] }) {
   const zone = raggruppaPerZona(consegne);
   const mostraZone = zone.length > 1;
+  // La prossima resta al suo posto nella via (spostarla in cima romperebbe il
+  // raggruppamento): si riconosce dal bordo acceso e dall'etichetta.
+  const prossima = prossimaConsegna(consegne);
   return (
     <div className="space-y-3" data-testid="lista-consegne-fattorino">
       {zone.map((gruppo) => (
@@ -30,6 +34,7 @@ export default function ListaConsegneFattorino({ consegne = [] }) {
               key={consegna.delivery_id}
               consegna={consegna}
               indice={indice}
+              prossima={prossima?.delivery_id === consegna.delivery_id}
             />
           ))}
         </React.Fragment>

@@ -1,7 +1,7 @@
 import { vaInviataPosizione } from '@/lib/driverLocation';
 import ListaConsegneFattorino from '../../components/driver/ListaConsegneFattorino';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { API } from '@/lib/config';
 import { useDriverAuth } from '../../contexts/DriverAuthContext';
@@ -17,11 +17,15 @@ import { ensureArray } from '@/lib/collections';
 import { useQueryClient } from '@tanstack/react-query';
 import { useDriverDeliveriesQuery, useDriverShiftQuery } from '@/hooks/queries';
 import { flushOfflineQueue, getPendingCount } from '@/lib/offlineQueue';
+import StatoSincronizzazione from '../../components/driver/StatoSincronizzazione';
+import BarraAzioneFissa from '../../components/driver/BarraAzioneFissa';
+import { prossimaConsegna, statoDellaSincronizzazione } from '@/lib/giroFattorino';
 import { flushQueuedPhotos } from '@/lib/offlinePhotos';
 
 
 export default function DriverDashboard() {
   const { driver, logout, updateLocation } = useDriverAuth();
+  const navigate = useNavigate();
   const [deliveries, setDeliveries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -31,6 +35,7 @@ export default function DriverDashboard() {
   const watchIdRef = useRef(null);
   const lastSentLocationRef = useRef(null);
   const [pendingSync, setPendingSync] = useState(getPendingCount());
+  const [erroreSincronizzazione, setErroreSincronizzazione] = useState(null);
   const [online, setOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
 
   const queryClient = useQueryClient();
@@ -60,8 +65,20 @@ export default function DriverDashboard() {
       setPendingSync(getPendingCount());
       return { synced: 0, dropped: 0, remaining: getPendingCount() };
     }
-    const result = await flushOfflineQueue(axios);
-    const photos = await flushQueuedPhotos(API);
+    let result;
+    let photos;
+    try {
+      result = await flushOfflineQueue(axios);
+      photos = await flushQueuedPhotos(API);
+    } catch (errore) {
+      // Prima l'errore finiva solo nella console del browser: il fattorino
+      // vedeva "consegnata" e non sapeva che in farmacia non era arrivato
+      // niente. Ora lo stato diventa rosso con il pulsante Riprova.
+      setErroreSincronizzazione(errore?.message || 'Sincronizzazione non riuscita');
+      setPendingSync(getPendingCount());
+      return { synced: 0, dropped: 0, remaining: getPendingCount() };
+    }
+    setErroreSincronizzazione(null);
     setPendingSync(result.remaining + photos.remaining);
     if (result.synced > 0 || photos.uploaded > 0) {
       const parts = [];
@@ -281,6 +298,8 @@ export default function DriverDashboard() {
   };
 
   const safeDeliveries = ensureArray(deliveries);
+  const prossima = prossimaConsegna(safeDeliveries);
+  const stato = statoDellaSincronizzazione({ online, inAttesa: pendingSync, errore: erroreSincronizzazione });
   const activeDeliveries = safeDeliveries.filter((delivery) => ['assigned', 'picked_up', 'in_transit'].includes(delivery.status));
   const pendingConfirmDeliveries = safeDeliveries.filter((delivery) => delivery.status === 'delivered_pending_confirmation');
   const completedTodayCount = safeDeliveries.filter((delivery) => {
@@ -299,10 +318,11 @@ export default function DriverDashboard() {
   }
 
   return (
-    <div className="dark min-h-screen bg-[#09090B] pb-20" data-testid="driver-dashboard">
+    <div className="dark min-h-screen bg-[#09090B] pb-40" data-testid="driver-dashboard">
       <TestataFattorino driver={driver} refreshing={refreshing} onAggiorna={handleRefresh} />
 
       <div className="px-4 py-4 space-y-4">
+        <StatoSincronizzazione stato={stato} onRiprova={() => syncPending()} />
         <CardTurno shift={shift} inCorso={shiftLoading} onInizia={handleStartShift} onChiudi={handleCloseShift} />
 
         <div className="grid grid-cols-2 gap-3">
@@ -381,6 +401,17 @@ export default function DriverDashboard() {
           <ListaConsegneFattorino consegne={activeDeliveries} />
         )}
       </div>
+
+      <BarraAzioneFissa
+        indirizzo={prossima?.customer_address || ''}
+        telefono={prossima?.customer_phone || ''}
+        principale={prossima ? {
+          etichetta: `Prossima · ${prossima.customer_name}`,
+          icona: Package,
+          testid: 'apri-prossima-consegna',
+          onClick: () => navigate(`/driver/delivery/${prossima.delivery_id}`),
+        } : null}
+      />
 
       <nav className="mobile-nav">
         <div className="flex justify-around">
