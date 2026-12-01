@@ -11,6 +11,10 @@ import { Badge } from '../../components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs'
 import { useAdminAuth } from '../../contexts/AdminAuthContext'
 import DettaglioAccountDialog from '../../components/admin/DettaglioAccountDialog'
+import RegistroAzioni from '../../components/admin/RegistroAzioni'
+import ErroriClient from '../../components/admin/ErroriClient'
+import PercorsiFattorini from '../../components/admin/PercorsiFattorini'
+import ConsegneEliminate from '../../components/admin/ConsegneEliminate'
 import { toast } from 'sonner'
 import { ensureArray, ensureObject } from '@/lib/collections'
 import {
@@ -208,10 +212,13 @@ export default function AdminDashboardPage() {
         </div>
 
         <Tabs defaultValue="users" className="space-y-6">
-          <TabsList className="grid w-full sm:w-auto grid-cols-3">
+          <TabsList className="grid w-full grid-cols-2 sm:w-auto sm:grid-cols-6">
             <TabsTrigger value="users">Utenti</TabsTrigger>
             <TabsTrigger value="database">Database</TabsTrigger>
             <TabsTrigger value="activity">Attività</TabsTrigger>
+            <TabsTrigger value="azioni" data-testid="scheda-azioni">Azioni</TabsTrigger>
+            <TabsTrigger value="errori" data-testid="scheda-errori">Errori</TabsTrigger>
+            <TabsTrigger value="assistenza" data-testid="scheda-assistenza">Assistenza</TabsTrigger>
           </TabsList>
 
           <TabsContent value="users" className="space-y-6">
@@ -412,6 +419,18 @@ export default function AdminDashboardPage() {
                 </CardContent>
               </Card>
             </div>
+          </TabsContent>
+          <TabsContent value="azioni" className="space-y-6">
+            <RegistroAzioni />
+          </TabsContent>
+
+          <TabsContent value="errori" className="space-y-6">
+            <ErroriClient />
+          </TabsContent>
+
+          <TabsContent value="assistenza" className="space-y-6">
+            <ConsegneEliminate />
+            <PercorsiFattorini />
           </TabsContent>
         </Tabs>
       </main>

@@ -119,17 +119,25 @@ def _filtro_attivita(
 
     if q and q.strip():
         testo = q.strip()
-        filtro_testo = {
-            "$or": [
-                {"entity": {"$regex": re.escape(testo), "$options": "i"}},
-                {"action": {"$regex": re.escape(testo), "$options": "i"}},
-                {"actor": {"$regex": re.escape(testo), "$options": "i"}},
-            ]
-        }
+        # Si cerca anche per identificativo e percorso: l'assistenza parte
+        # quasi sempre da qui ("del_8f3a...", "quella consegna di ieri"), non
+        # dal nome dell'azione.
+        condizioni = [
+            {"entity": {"$regex": re.escape(testo), "$options": "i"}},
+            {"action": {"$regex": re.escape(testo), "$options": "i"}},
+            {"actor": {"$regex": re.escape(testo), "$options": "i"}},
+            {"actor_id": {"$regex": re.escape(testo), "$options": "i"}},
+            {"entity_id": {"$regex": re.escape(testo), "$options": "i"}},
+            {"detail.percorso": {"$regex": re.escape(testo), "$options": "i"}},
+        ]
         if "$or" in query:
-            query["$and"] = [query["$or"], filtro_testo["$or"][0]]
+            # Prima qui si teneva una sola delle tre condizioni del testo:
+            # cercare "mario" insieme al ruolo perdeva le righe che
+            # corrispondevano su azione o entita'.
+            precedente = query.pop("$or")
+            query = {"$and": [{"$or": precedente}, {"$or": condizioni}], **query}
         else:
-            query.update(filtro_testo)
+            query["$or"] = condizioni
 
     return query
 
@@ -650,3 +658,4 @@ async def admin_delete_user(user_id: str, admin: dict = Depends(get_current_admi
     )
     await delete_pharmacy_account_data(user_id)
     return {"message": "Utente eliminato"}
+

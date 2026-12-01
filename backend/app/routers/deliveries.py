@@ -549,6 +549,24 @@ async def delete_delivery(delivery_id: str, user: dict = Depends(get_current_use
             "driver_id": delivery.get("driver_id"),
         },
     )
+    # Copia integrale prima di cancellare: il registro dice chi e quando, ma
+    # per rimettere a posto una consegna cancellata per sbaglio serve il
+    # documento intero. Senza questa riga l'assistenza poteva solo raccontare
+    # cos'era successo, non rimediare.
+    try:
+        await db.deleted_deliveries.insert_one({
+            "delivery": delivery,
+            "delivery_id": delivery_id,
+            "pharmacy_id": delivery.get("pharmacy_id"),
+            "deleted_by": user["user_id"],
+            "deleted_by_email": user.get("email"),
+            "deleted_by_name": user.get("name"),
+            "deleted_at": datetime.now(timezone.utc).isoformat(),
+            "restored_at": None,
+            "restored_by": None,
+        })
+    except Exception:  # la cancellazione non si blocca per la copia di sicurezza
+        logger.exception("copia della consegna %s non salvata", delivery_id)
     # Le foto vanno portate via insieme alla consegna: senza questo passaggio
     # la riga in delivery_photos e il file su Cloudinary restano orfani e
     # nessuno li cancella piu'.
