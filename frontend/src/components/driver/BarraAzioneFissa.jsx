@@ -17,6 +17,9 @@ export default function BarraAzioneFissa({
   disabilitata = false,
 }) {
   const Icona = principale?.icona;
+  // Senza niente da fare la barra non deve restare come striscia vuota in
+  // fondo allo schermo: con zero consegne assegnate non c'e' nessun gesto.
+  if (!principale && !indirizzo && !telefono) return null;
   return (
     <div
       className="fixed inset-x-0 z-30 border-t border-zinc-800 bg-[#09090B]/95 px-3 pt-2 backdrop-blur"
