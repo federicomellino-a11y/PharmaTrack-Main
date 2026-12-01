@@ -29,7 +29,9 @@ def test_import_bloccato_a_prova_finita():
 
 
 def test_durante_la_prova_l_import_resta_aperto():
-    _blocca_se_integrazioni_chiuse({**nuovo_profilo_piano(ADESSO), "user_id": "u-farmacia-1"})
+    # La prova si costruisce sull'ora vera: con una data fissa il test e'
+    # scaduto da solo il 27 novembre e da li' in poi falliva ogni notte.
+    _blocca_se_integrazioni_chiuse({**nuovo_profilo_piano(), "user_id": "u-farmacia-1"})
 
 
 def test_account_senza_piano_non_si_spegne():

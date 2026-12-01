@@ -38,6 +38,13 @@ export const chiavi = {
   adminUtente: (userId) => ['admin', 'user', userId],
   adminDbStats: ['admin', 'database-stats'],
   adminDbHealth: ['admin', 'database-health'],
+  // Assistenza: i filtri entrano nella chiave, cosi' cambiando farmacia,
+  // giorno o stato si chiede al server quella fetta e non si riusa la prima.
+  adminAttivita: (filtri) => ['admin', 'attivita', filtri ?? {}],
+  adminErrori: (filtri) => ['admin', 'errori', filtri ?? {}],
+  adminFattorini: ['admin', 'fattorini'],
+  adminPercorso: (driverId, giorno) => ['admin', 'percorso', driverId, giorno ?? 'oggi'],
+  adminConsegneEliminate: (filtri) => ['admin', 'eliminate', filtri ?? {}],
   consegneFattorino: ['driver-deliveries'],
   turnoFattorino: ['driver-shift'],
   messaggiFattorino: ['driver-messages'],
@@ -72,6 +79,19 @@ export const letture = {
   adminUtente: (userId) => () => get(`/admin/users/${userId}/details`),
   adminDbStats: () => get('/admin/database/stats'),
   adminDbHealth: () => get('/admin/database/health'),
+  adminAttivita: (filtri = {}) => () => get(`/admin/activity?${new URLSearchParams(
+    Object.entries(filtri).filter(([, v]) => v !== '' && v !== null && v !== undefined),
+  ).toString()}`),
+  adminErrori: (filtri = {}) => () => get(`/admin/errors?${new URLSearchParams(
+    Object.entries(filtri).filter(([, v]) => v !== '' && v !== null && v !== undefined),
+  ).toString()}`),
+  adminFattorini: () => get('/admin/drivers'),
+  adminPercorso: (driverId, giorno) => () => get(
+    `/admin/drivers/${driverId}/route${giorno ? `?giorno=${giorno}` : ''}`,
+  ),
+  adminConsegneEliminate: (filtri = {}) => () => get(`/admin/deleted-deliveries?${new URLSearchParams(
+    Object.entries(filtri).filter(([, v]) => v !== '' && v !== null && v !== undefined),
+  ).toString()}`),
   consegneFattorino: () => getLista('/driver/deliveries'),
   turnoFattorino: () => get('/driver/shifts/current'),
   messaggiFattorino: () => getLista('/driver/messages'),
