@@ -10,6 +10,10 @@ import { Badge } from '../../components/ui/badge';
 import { Download, Monitor, Loader2, RefreshCw, CircleDot } from 'lucide-react';
 import { toast } from 'sonner';
 import { API } from '@/lib/config';
+import { useAuth } from '../../contexts/AuthContext';
+import { opzioniPulsante } from '@/lib/pulsanteMagico';
+import PulsanteMagicoCard from '../../components/settings/PulsanteMagicoCard';
+import StatoSalvataggio from '../../components/settings/StatoSalvataggio';
 
 const formatWhen = (iso) => {
   if (!iso) return 'mai';
@@ -51,6 +55,31 @@ export default function IntegrationsPage() {
   const [downloadingApp, setDownloadingApp] = useState(false);
   const [downloadingScript, setDownloadingScript] = useState(false);
   const [revoking, setRevoking] = useState(false);
+  // Le opzioni di Consegna veloce stavano in Impostazioni, lontane dal
+  // programma che configurano: due posti per la stessa cosa. Ora stanno qui.
+  const { user, updateProfile } = useAuth();
+  const [settings, setSettings] = useState(() => ({
+    ...(user?.settings || {}),
+    pulsante: opzioniPulsante(user || {}),
+  }));
+  const [salvandoPulsante, setSalvandoPulsante] = useState(false);
+  const [salvataggio, setSalvataggio] = useState({ stato: 'idle', messaggio: '', alle: null });
+
+  const salvaPulsante = async () => {
+    setSalvandoPulsante(true);
+    setSalvataggio({ stato: 'inCorso', messaggio: '', alle: salvataggio.alle });
+    try {
+      await updateProfile({ settings: { ...(user?.settings || {}), pulsante: settings.pulsante } });
+      setSalvataggio({ stato: 'ok', messaggio: '', alle: new Date() });
+      toast.success('Consegna veloce aggiornata');
+    } catch (err) {
+      const motivo = err.response?.data?.detail || 'Non sono riuscito a salvare le opzioni';
+      setSalvataggio({ stato: 'errore', messaggio: motivo, alle: salvataggio.alle });
+      toast.error(motivo);
+    } finally {
+      setSalvandoPulsante(false);
+    }
+  };
 
   const queryClient = useQueryClient();
   const { data: winfarmData, isLoading: winfarmLoading } = useWinfarmStatusQuery();
@@ -263,6 +292,14 @@ export default function IntegrationsPage() {
             </p>
           </CardContent>
         </Card>
+
+        <StatoSalvataggio {...salvataggio} />
+        <PulsanteMagicoCard
+          settings={settings}
+          setSettings={setSettings}
+          onSalva={salvaPulsante}
+          salvando={salvandoPulsante}
+        />
       </div>
       </ProGate>
     </Layout>

@@ -25,6 +25,11 @@ import { ensureArray } from '@/lib/collections';
 
 import { formatDateTimeFull } from '@/lib/format';
 import { etichettaStato } from '@/lib/deliveryDisplay';
+import { importoConsegna, metodoPagamento, nomeFattorino, totalePagina } from '@/lib/archivioRiga';
+import { formatCurrency } from '@/lib/format';
+import { Banknote, CreditCard, Wallet } from 'lucide-react';
+const ICONE_PAGAMENTO = { cash: Banknote, pos: CreditCard, other: Wallet };
+
 export default function ArchivePage() {
   const queryClient = useQueryClient();
   // La ricerca e i filtri li applica il backend su TUTTO l'archivio: la stringa
@@ -198,12 +203,28 @@ export default function ArchivePage() {
                         )}
                       </div>
 
-                      <div className="text-right flex-shrink-0">
+                      <div className="text-right flex-shrink-0 space-y-1">
+                        {/* Il dato economico in evidenza: è quello che si cerca
+                            in archivio quando si contesta un incasso. */}
+                        <p className="text-lg font-bold tabular-nums text-foreground" data-testid={`importo-${delivery.delivery_id}`}>
+                          {importoConsegna(delivery) === null ? '—' : formatCurrency(importoConsegna(delivery))}
+                        </p>
+                        <p className="text-xs text-muted-foreground flex items-center gap-1 justify-end" data-testid={`pagamento-${delivery.delivery_id}`}>
+                          {(() => {
+                            const Icona = ICONE_PAGAMENTO[delivery.payment_method] || Wallet;
+                            return <Icona className="w-3.5 h-3.5" />;
+                          })()}
+                          {metodoPagamento(delivery)}
+                        </p>
+                        <p className="text-xs text-muted-foreground flex items-center gap-1 justify-end" data-testid={`fattorino-${delivery.delivery_id}`}>
+                          <Package className="w-3.5 h-3.5" />
+                          {nomeFattorino(delivery, drivers)}
+                        </p>
                         <p className="text-sm text-muted-foreground flex items-center gap-1 justify-end">
                           <Calendar className="w-4 h-4" />
                           {formatDateTimeFull(delivery.actual_delivery || delivery.updated_at)}
                         </p>
-                        <p className="text-xs text-muted-foreground/70 mt-1">
+                        <p className="text-xs text-muted-foreground/70">
                           Creata: {formatDateTimeFull(delivery.created_at)}
                         </p>
                         <div className="flex gap-2 justify-end mt-2">
@@ -243,6 +264,14 @@ export default function ArchivePage() {
                 </Card>
               ))}
             </div>
+
+            {deliveries.length > 0 && (
+              <p className="text-sm text-muted-foreground pt-1" data-testid="totale-pagina">
+                {deliveries.length === 1 ? '1 consegna' : `${deliveries.length} consegne`} in questa pagina
+                {' · '}
+                <strong className="text-foreground">{formatCurrency(totalePagina(deliveries))}</strong> in totale
+              </p>
+            )}
 
             {totalPages > 1 && (
               <div className="flex items-center justify-center gap-2 pt-4">

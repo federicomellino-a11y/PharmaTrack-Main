@@ -13,8 +13,6 @@ import OrariConsegnaCard from '../../components/settings/OrariConsegnaCard';
 import FunzioniCard from '../../components/settings/FunzioniCard';
 import MenuCard from '../../components/settings/MenuCard';
 import PreferenzeCard from '../../components/settings/PreferenzeCard';
-import PulsanteMagicoCard from '../../components/settings/PulsanteMagicoCard';
-import { opzioniPulsante } from '../../lib/pulsanteMagico';
 import { FASCE_PREDEFINITE, FASCIA_PRIMA, normalizzaFasce } from '../../lib/fasce';
 import { funzioniDellaFarmacia } from '../../lib/funzioniFarmacia';
 import { giorniConsegnati, taglioOrdini } from '../../lib/giorniConsegna';
@@ -27,8 +25,11 @@ import { Layout } from '../../components/Layout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { Button } from '../../components/ui/button';
+import { opzioniPulsante } from '../../lib/pulsanteMagico';
+import StatoSalvataggio from '../../components/settings/StatoSalvataggio';
+import { AREE_IMPOSTAZIONI } from '../../lib/areeImpostazioni';
 import {
-  Plug, Save, Store, Truck, Bell, Palette, UserRound, Crown, Download, Wrench,
+  Plug, Save, Store, Bell, Palette, UserRound, Crown, Download, Wrench, ArrowRight,
 } from 'lucide-react';
 import ProGate from '../../components/ProGate';
 import { toast } from 'sonner';
@@ -48,17 +49,21 @@ const SOGLIA_DEFAULT = 45;
    Prima erano parole dentro un rettangolo grigio: sembravano etichette, non
    cose su cui si clicca (segnalazione di Federico del 13/11). Ora ognuna e' una
    pillola con bordo e icona, e quella aperta si riempie di verde. */
-const SCHEDE = [
-  { valore: 'farmacia', etichetta: 'Farmacia', icona: Store },
-  { valore: 'consegne', etichetta: 'Consegne', icona: Truck },
-  { valore: 'notifiche', etichetta: 'Notifiche', icona: Bell },
-  { valore: 'aspetto', etichetta: 'Aspetto', icona: Palette },
-  { valore: 'account', etichetta: 'Account', icona: UserRound },
-  { valore: 'piano', etichetta: 'Piano', icona: Crown },
-  { valore: 'integrazioni', etichetta: 'Integrazioni', icona: Plug },
-  { valore: 'esporta', etichetta: 'Esporta', icona: Download },
-  { valore: 'altro', etichetta: 'Altro', icona: Wrench },
-];
+/* Le cinque aree, con la loro icona. L'elenco di cosa contiene ognuna sta in
+   lib/areeImpostazioni.js: così il test può verificare che nessuna scheda sia
+   rimasta fuori. */
+const ICONE_AREE = {
+  operativita: Store,
+  aspetto: Bell,
+  piano: Crown,
+  dati: Plug,
+  account: UserRound,
+};
+
+const SCHEDE = AREE_IMPOSTAZIONI.map((area) => ({
+  ...area,
+  icona: ICONE_AREE[area.valore] || Wrench,
+}));
 
 const buildFormData = (user) => ({
   pharmacy_name: user?.pharmacy_name || '',
@@ -130,6 +135,8 @@ export default function SettingsPage() {
   const [scheda, setScheda] = useState('farmacia');
   const [drivers, setDrivers] = useState([]);
   const [saving, setSaving] = useState(false);
+  // Un posto solo per dire com'e' andata: salvato, in corso, non salvato.
+  const [salvataggio, setSalvataggio] = useState({ stato: 'idle', messaggio: '', alle: null });
   const [salvandoNome, setSalvandoNome] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [formData, setFormData] = useState(() => buildFormData(user));
@@ -168,6 +175,7 @@ export default function SettingsPage() {
     }
 
     setSaving(true);
+    setSalvataggio({ stato: 'inCorso', messaggio: '', alle: salvataggio.alle });
 
     const mergedSettings = {
       ...ensureObject(user?.settings),
@@ -190,9 +198,12 @@ export default function SettingsPage() {
       const updatedUser = await updateProfile(payload);
       setFormData(buildFormData(updatedUser));
       setSettings(buildSettingsData(updatedUser));
+      setSalvataggio({ stato: 'ok', messaggio: '', alle: new Date() });
       toast.success('Impostazioni salvate');
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Errore nel salvataggio delle impostazioni');
+      const motivo = err.response?.data?.detail || 'Errore nel salvataggio delle impostazioni';
+      setSalvataggio({ stato: 'errore', messaggio: motivo, alle: salvataggio.alle });
+      toast.error(motivo);
     } finally {
       setSaving(false);
     }
@@ -200,13 +211,17 @@ export default function SettingsPage() {
 
   const handleSaveName = async (nome) => {
     setSalvandoNome(true);
+    setSalvataggio({ stato: 'inCorso', messaggio: '', alle: salvataggio.alle });
     try {
       const updatedUser = await updateProfile({ name: nome });
       setFormData(buildFormData(updatedUser));
       setSettings(buildSettingsData(updatedUser));
+      setSalvataggio({ stato: 'ok', messaggio: '', alle: new Date() });
       toast.success('Nome aggiornato');
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Non sono riuscito a salvare il nome');
+      const motivo = err.response?.data?.detail || 'Non sono riuscito a salvare il nome';
+      setSalvataggio({ stato: 'errore', messaggio: motivo, alle: salvataggio.alle });
+      toast.error(motivo);
     } finally {
       setSalvandoNome(false);
     }
@@ -302,6 +317,7 @@ export default function SettingsPage() {
     <Layout title="Impostazioni">
       <div className="max-w-2xl space-y-6" data-testid="settings-page">
         <Tabs value={scheda} onValueChange={setScheda}>
+          <div className="sticky top-0 z-10 -mx-1 space-y-2 bg-background/95 px-1 pb-2 pt-1 backdrop-blur">
           <TabsList className="scheda-barra" data-testid="settings-tabs">
             {SCHEDE.map(({ valore, etichetta, icona: Icona }) => (
               <TabsTrigger key={valore} value={valore} className="scheda-pill" data-testid={`scheda-${valore}`}>
@@ -310,8 +326,13 @@ export default function SettingsPage() {
               </TabsTrigger>
             ))}
           </TabsList>
+          <StatoSalvataggio {...salvataggio} />
+          <p className="text-xs text-muted-foreground" data-testid="descrizione-area">
+            {SCHEDE.find((area) => area.valore === scheda)?.descrizione}
+          </p>
+          </div>
 
-          <TabsContent value="farmacia" className="space-y-6 mt-4">
+          <TabsContent value="operativita" className="space-y-6 mt-4">
             <DatiFarmaciaCard
               {...{
                 activeDrivers,
@@ -323,19 +344,16 @@ export default function SettingsPage() {
                 settings,
               }}
             />
-            <FunzioniCard settings={settings} setSettings={setSettings} />
-          </TabsContent>
-
-          <TabsContent value="consegne" className="space-y-6 mt-4">
             <OrariConsegnaCard
               onSalva={handleSubmit}
               saving={saving}
               setSettings={setSettings}
               settings={settings}
             />
+            <FunzioniCard settings={settings} setSettings={setSettings} />
           </TabsContent>
 
-          <TabsContent value="notifiche" className="space-y-6 mt-4">
+          <TabsContent value="aspetto" className="space-y-6 mt-4">
             <NotificheCard
               {...{
                 attive: notificheAttive,
@@ -347,9 +365,6 @@ export default function SettingsPage() {
                 settings,
               }}
             />
-          </TabsContent>
-
-          <TabsContent value="aspetto" className="space-y-6 mt-4">
             <PreferenzeCard settings={settings} setSettings={setSettings} />
             <MenuCard settings={settings} setSettings={setSettings} />
             <Button type="button" onClick={handleSubmit} disabled={saving} className="w-full" data-testid="salva-avvio">
@@ -362,10 +377,6 @@ export default function SettingsPage() {
               setTheme={setTheme}
               theme={theme}
             />
-          </TabsContent>
-
-          <TabsContent value="account" className="space-y-6 mt-4">
-            <AccountCard onSaveName={handleSaveName} salvandoNome={salvandoNome} user={user} />
           </TabsContent>
 
           <TabsContent value="piano" className="space-y-6 mt-4">
@@ -381,28 +392,33 @@ export default function SettingsPage() {
             <FunzioniProCard piano={piano} />
           </TabsContent>
 
-          <TabsContent value="integrazioni" className="space-y-6 mt-4">
+          <TabsContent value="dati" className="space-y-6 mt-4">
+            {/* Un solo posto per gestire le integrazioni: qui si indica dove
+                sono, non si duplica la configurazione. */}
             <ProGate funzione="integrazioni">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2"><Plug className="w-5 h-5 text-primary" />Integrazioni</CardTitle>
-                <CardDescription>Winfarm, Dock e import vendite</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Button asChild variant="outline" data-testid="apri-integrazioni">
-                  <Link to="/integrations">Apri le integrazioni</Link>
-                </Button>
-              </CardContent>
-            </Card>
-            <PulsanteMagicoCard settings={settings} setSettings={setSettings} onSalva={handleSubmit} salvando={saving} />
+              <Card data-testid="rimando-integrazioni">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2"><Plug className="w-5 h-5 text-primary" />Integrazioni</CardTitle>
+                  <CardDescription>Consegna veloce, Winfarm, Dock e import delle vendite.</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <p className="text-sm text-muted-foreground">
+                    Il programma del banco, il tasto di cattura e la chiave del PC si gestiscono
+                    nella pagina Integrazioni, insieme allo stato del collegamento.
+                  </p>
+                  <Button asChild data-testid="apri-integrazioni">
+                    <Link to="/integrations">
+                      Apri le integrazioni <ArrowRight className="w-4 h-4 ml-2" />
+                    </Link>
+                  </Button>
+                </CardContent>
+              </Card>
             </ProGate>
-          </TabsContent>
-
-          <TabsContent value="esporta" className="space-y-6 mt-4">
             <EsportaCard piano={piano} />
           </TabsContent>
 
-          <TabsContent value="altro" className="space-y-6 mt-4">
+          <TabsContent value="account" className="space-y-6 mt-4">
+            <AccountCard onSaveName={handleSaveName} salvandoNome={salvandoNome} user={user} />
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">PharmaTrack</CardTitle>
@@ -427,6 +443,7 @@ export default function SettingsPage() {
               </CardContent>
             </Card>
           </TabsContent>
+
         </Tabs>
       </div>
     </Layout>
