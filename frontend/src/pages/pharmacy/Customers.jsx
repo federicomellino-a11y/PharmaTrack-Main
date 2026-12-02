@@ -6,6 +6,7 @@ import { API } from '@/lib/config';
 import { useCustomersQuery } from '@/hooks/queries';
 import { ListSkeleton } from '../../components/Skeletons';
 import { Vuoto } from '../../components/ui/StatoPagina';
+import ErrorePagina from '../../components/ErrorePagina';
 import ClienteDialog from '../../components/customers/ClienteDialog';
 import AnalisiCliente from '../../components/customers/AnalisiCliente';
 import RicorrenzaCliente from '../../components/customers/RicorrenzaCliente';
@@ -38,7 +39,9 @@ import {
 
 export default function CustomersPage() {
   const queryClient = useQueryClient();
-  const { data: customers = [], isLoading: loading } = useCustomersQuery();
+  const {
+    data: customers = [], isLoading: loading, isError: erroreClienti, refetch: rileggiClienti,
+  } = useCustomersQuery();
   const [searchTerm, setSearchTerm] = useState('');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState(null);
@@ -205,6 +208,18 @@ export default function CustomersPage() {
       <Layout title="Clienti">
         <div className="p-4"><ListSkeleton rows={8} /></div>
       </Layout>
+    );
+  }
+
+  if (erroreClienti) {
+    return (
+      <ErrorePagina
+        titoloPagina="Clienti"
+        testid="clienti-errore"
+        titolo="Non riesco a leggere i clienti"
+        aiuto="La connessione al server non ha risposto. Riprova: i dati non sono andati persi."
+        onRiprova={rileggiClienti}
+      />
     );
   }
 

@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../..
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Badge } from '../../components/ui/badge'
+import { Caricamento } from '../../components/ui/StatoPagina'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs'
 import { useAdminAuth } from '../../contexts/AdminAuthContext'
 import DettaglioAccountDialog from '../../components/admin/DettaglioAccountDialog'
@@ -151,7 +152,11 @@ export default function AdminDashboardPage() {
   }
 
   if (loading) {
-    return <div className="min-h-screen flex items-center justify-center bg-background"><div className="spinner" /></div>
+    return (
+      <div className="min-h-screen bg-background p-6">
+        <Caricamento righe={6} />
+      </div>
+    )
   }
 
   const summary = overview?.summary || {}
