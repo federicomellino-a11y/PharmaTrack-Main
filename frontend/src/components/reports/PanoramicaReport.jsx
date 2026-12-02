@@ -31,7 +31,7 @@ const Avviso = ({ icona: Icona, valore, titolo, dettaglio, colore, to }) => (
   </Link>
 );
 
-export default function PanoramicaReport({ dati, etichettaPeriodo }) {
+export default function PanoramicaReport({ dati, etichettaPeriodo, mostraConfronto = true }) {
   const s = dati?.summary || {};
   const delta = dati?.confronto?.delta || {};
   const daily = ensureArray(dati?.daily_revenue);
@@ -98,12 +98,12 @@ export default function PanoramicaReport({ dati, etichettaPeriodo }) {
         </CardContent>
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className={`grid gap-6 ${mostraConfronto ? 'lg:grid-cols-3' : ''}`}>
         <CardConTitolo
           icona={TrendingUp}
           titolo="Andamento del fatturato"
           sotto="Ogni punto è un giorno con almeno una consegna completata"
-          className="lg:col-span-2"
+          className={mostraConfronto ? 'lg:col-span-2' : ''}
         >
           {!hasRevenue ? (
             <Vuoto titolo="Nessun fatturato nel periodo" aiuto="Il grafico si popola con le consegne completate." />
@@ -132,9 +132,11 @@ export default function PanoramicaReport({ dati, etichettaPeriodo }) {
           )}
         </CardConTitolo>
 
-        <div className="lg:col-span-1">
-          <ConfrontoPeriodo confronto={dati?.confronto} etichettaPeriodo={etichettaPeriodo} />
-        </div>
+        {mostraConfronto && (
+          <div className="lg:col-span-1">
+            <ConfrontoPeriodo confronto={dati?.confronto} etichettaPeriodo={etichettaPeriodo} />
+          </div>
+        )}
       </div>
     </section>
   );

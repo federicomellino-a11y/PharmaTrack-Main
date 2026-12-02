@@ -5,6 +5,7 @@ import { chiavi, letture } from '@/lib/api';
 import { API } from '@/lib/config';
 import { useCustomersQuery } from '@/hooks/queries';
 import { ListSkeleton } from '../../components/Skeletons';
+import { Vuoto } from '../../components/ui/StatoPagina';
 import ClienteDialog from '../../components/customers/ClienteDialog';
 import AnalisiCliente from '../../components/customers/AnalisiCliente';
 import RicorrenzaCliente from '../../components/customers/RicorrenzaCliente';
@@ -468,22 +469,15 @@ export default function CustomersPage() {
         </div>
 
         {filteredCustomers.length === 0 ? (
-          <Card>
-            <CardContent className="py-14 text-center">
-              <User className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
-              <p className="text-lg font-medium text-foreground">
-                {searchTerm ? 'Nessun cliente trovato' : 'Nessun cliente registrato'}
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {searchTerm ? 'Prova con un altro nome, telefono o email.' : 'Crea il primo profilo per velocizzare le prossime consegne.'}
-              </p>
-              {!searchTerm && (
-                <Button onClick={openNewDialog} variant="outline" className="mt-4">
-                  Aggiungi il primo cliente
-                </Button>
-              )}
-            </CardContent>
-          </Card>
+          <Vuoto
+            icona={User}
+            testid="clienti-vuoto"
+            titolo={searchTerm ? 'Nessun cliente trovato' : 'Nessun cliente registrato'}
+            aiuto={searchTerm ? 'Prova con un altro nome, telefono o email.' : 'Crea il primo profilo per velocizzare le prossime consegne.'}
+            azione={!searchTerm ? (
+              <Button onClick={openNewDialog} variant="outline">Aggiungi il primo cliente</Button>
+            ) : null}
+          />
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {filteredCustomers.map((customer, index) => (

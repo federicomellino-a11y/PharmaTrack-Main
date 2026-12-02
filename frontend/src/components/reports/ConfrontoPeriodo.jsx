@@ -45,6 +45,26 @@ export default function ConfrontoPeriodo({ confronto, etichettaPeriodo }) {
   const delta = confronto?.delta || {};
   const primaEtichetta = etichettaPeriodo ? `${etichettaPeriodo} prima` : 'Periodo prima';
 
+  // Se nel periodo prima non c'è niente, il confronto non si mostra: tre
+  // riquadri con "niente da confrontare" occupano spazio per dire una cosa
+  // sola, e la dicono male.
+  const primaVuoto =
+    !Number(precedente.delivered_count || 0) &&
+    !Number(precedente.total_revenue || 0);
+  if (primaVuoto) {
+    return (
+      <Card className="h-full" data-testid="confronto-non-disponibile">
+        <CardContent className="flex h-full flex-col justify-center p-4">
+          <p className="text-sm font-semibold">Confronto non disponibile</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Nel {primaEtichetta.toLowerCase()} non ci sono consegne completate, quindi non c&apos;è
+            un termine di paragone. Il confronto ricompare appena il periodo prima avrà dei dati.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
   return (
     <Card className="h-full" data-testid="confronto-periodo">
       <CardContent className="flex h-full flex-col p-4">

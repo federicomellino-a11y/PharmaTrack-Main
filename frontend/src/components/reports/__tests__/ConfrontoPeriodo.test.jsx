@@ -28,6 +28,24 @@ describe('ConfrontoPeriodo', () => {
         etichettaPeriodo="Settimana"
       />,
     );
-    expect(screen.getAllByText('niente da confrontare')).toHaveLength(3);
+    // Con il periodo prima vuoto non si mostrano tre riquadri a zero: si dice
+    // una volta sola che il confronto non c'è.
+    expect(screen.getByTestId('confronto-non-disponibile')).toBeTruthy();
+    expect(document.body.textContent).toContain('Confronto non disponibile');
+    expect(document.body.textContent).not.toContain('+0%');
+  });
+
+  it('se una sola metrica manca, le altre restano', () => {
+    render(
+      <ConfrontoPeriodo
+        confronto={{
+          previous: { total_revenue: 800, delivered_count: 40, avg_order_value: 20 },
+          delta: { revenue_pct: 20, count_pct: null, avg_order_pct: 5 },
+        }}
+        etichettaPeriodo="Mese"
+      />,
+    );
+    expect(document.body.textContent).toContain('+20%');
+    expect(screen.getByText('niente da confrontare')).toBeTruthy();
   });
 });

@@ -27,6 +27,7 @@ import { formatDateTimeFull } from '@/lib/format';
 import { etichettaStato } from '@/lib/deliveryDisplay';
 import { importoConsegna, metodoPagamento, nomeFattorino, totalePagina } from '@/lib/archivioRiga';
 import { formatCurrency } from '@/lib/format';
+import { Vuoto } from '../../components/ui/StatoPagina';
 import { Banknote, CreditCard, Wallet } from 'lucide-react';
 const ICONE_PAGAMENTO = { cash: Banknote, pos: CreditCard, other: Wallet };
 
@@ -138,14 +139,19 @@ export default function ArchivePage() {
         />
 
         {deliveries.length === 0 ? (
-          <Card>
-            <CardContent className="py-12 text-center">
-              <Package className="w-12 h-12 text-muted-foreground/40 mx-auto mb-4" />
-              <p className="text-muted-foreground">
-                {filtriAccesi ? 'Nessuna consegna con questi filtri' : 'Archivio vuoto'}
-              </p>
-            </CardContent>
-          </Card>
+          <Vuoto
+            icona={Package}
+            testid="archivio-vuoto"
+            titolo={filtriAccesi ? 'Nessuna consegna con questi filtri' : 'Archivio vuoto'}
+            aiuto={filtriAccesi
+              ? 'Prova ad allargare il periodo o a togliere un filtro.'
+              : 'Le consegne chiuse finiscono qui: ricerca, filtri e ripristino restano disponibili.'}
+            azione={filtriAccesi ? (
+              <Button variant="outline" size="sm" onClick={() => { setFiltri(azzeraFiltri()); setCerca(''); }}>
+                Togli i filtri
+              </Button>
+            ) : null}
+          />
         ) : (
           <>
             <div className="space-y-3">
