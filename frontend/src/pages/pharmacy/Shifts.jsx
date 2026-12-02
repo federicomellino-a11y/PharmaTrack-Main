@@ -7,6 +7,7 @@ import { funzioneSbloccata } from '@/lib/funzioniPro';
 import { chiavi, letture } from '@/lib/api';
 import { API } from '@/lib/config';
 import { Layout } from '../../components/Layout';
+import { Caricamento } from '../../components/ui/StatoPagina';
 import { Card, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
@@ -135,7 +136,7 @@ export default function ShiftsPage() {
     );
   }
 
-  if (loading) return <Layout title="Turni"><div className="flex items-center justify-center h-64"><div className="spinner" /></div></Layout>;
+  if (loading) return <Layout title="Turni"><div className="p-4"><Caricamento righe={4} /></div></Layout>;
 
   return (
     <Layout title="Turni & Cassa">

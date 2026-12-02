@@ -59,6 +59,12 @@ for (const sezione of [
   { percorso: '/archive', nome: 'Archivio' },
   { percorso: '/settings', nome: 'Impostazioni' },
   { percorso: '/integrations', nome: 'Integrazioni' },
+  { percorso: '/chat', nome: 'Chat' },
+  { percorso: '/shifts', nome: 'Turni' },
+  { percorso: '/tracking', nome: 'Tracking' },
+  { percorso: '/notes', nome: 'Block Notes' },
+  { percorso: '/doctors', nome: 'Medici' },
+  { percorso: '/useful-numbers', nome: 'Numeri Utili' },
 ]) {
   test(`${sezione.nome}: la sezione si apre e non resta vuota`, async ({ page }) => {
     const errori = await apri(page, sezione.percorso);

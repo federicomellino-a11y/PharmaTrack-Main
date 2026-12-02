@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useDeliveriesQuery, useCustomersQuery, useDriversQuery } from '@/hooks/queries';
 import { ListSkeleton } from '../../components/Skeletons';
+import ErrorePagina from '../../components/ErrorePagina';
 import axios from 'axios';
 import { API } from '@/lib/config';
 import { fasciaDi, fasceDellaFarmacia } from '@/lib/fasce';
@@ -38,7 +39,8 @@ import NuovoClienteDialog from '../../components/deliveries/NuovoClienteDialog';
 export default function DeliveriesPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const { data: deliveries = [], isLoading: loading } = useDeliveriesQuery();
+  // isError + refetch: una lettura fallita non deve sembrare "nessuna consegna".
+  const { data: deliveries = [], isLoading: loading, isError: erroreConsegne, refetch: rileggiConsegne } = useDeliveriesQuery();
   const { data: customers = [] } = useCustomersQuery();
   const { data: drivers = [] } = useDriversQuery();
   const setCustomers = (updater) =>
@@ -494,6 +496,18 @@ export default function DeliveriesPage() {
   // V28: ultima consegna del cliente selezionato (per "Ripeti")
 
   if (loading) return <Layout title="Consegne"><div className="p-4"><ListSkeleton rows={8} /></div></Layout>;
+
+  if (erroreConsegne) {
+    return (
+      <ErrorePagina
+        titoloPagina="Consegne"
+        testid="consegne-errore"
+        titolo="Non riesco a leggere le consegne"
+        aiuto="La connessione al server non ha risposto. Riprova: i dati non sono andati persi."
+        onRiprova={rileggiConsegne}
+      />
+    );
+  }
 
   return (
     <Layout title="Consegne">

@@ -115,6 +115,19 @@ describe('ArchivePage', () => {
     expect(screen.getByTestId('search-archive').value).toBe('');
   });
 
+  it('se la lettura fallisce lo dice e offre di riprovare', () => {
+    const rileggi = vi.fn();
+    useArchiveQuery.mockReturnValue({
+      data: undefined, isLoading: false, isFetching: false,
+      isError: true, refetch: rileggi,
+    });
+    render(<ArchivePage />);
+    expect(screen.getByTestId('archivio-errore')).toBeTruthy();
+    expect(document.body.textContent).toContain("Non riesco a leggere l'archivio");
+    fireEvent.click(screen.getByText('Riprova'));
+    expect(rileggi).toHaveBeenCalled();
+  });
+
   it('ripristina e avvisa che la consegna torna in lavorazione', async () => {
     render(<ArchivePage />);
     fireEvent.click(screen.getByTestId('restore-d3'));

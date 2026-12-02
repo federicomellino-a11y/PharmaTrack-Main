@@ -178,7 +178,7 @@ export default function ReportsPage() {
             {SCHEDE.map((voce) => {
               const Icona = voce.icona;
               return (
-                <TabsTrigger key={voce.id} value={voce.id} className="gap-1.5 px-2 py-1.5 text-[13px] sm:px-3 sm:text-sm">
+                <TabsTrigger key={voce.id} value={voce.id} className="gap-1.5 px-2 py-2.5 text-[13px] sm:px-3 sm:py-1 sm:text-sm">
                   <Icona className="hidden h-4 w-4 sm:block" />
                   <span className="whitespace-nowrap">{voce.nome}</span>
                 </TabsTrigger>

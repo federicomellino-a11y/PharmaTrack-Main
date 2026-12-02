@@ -28,6 +28,8 @@ import { etichettaStato } from '@/lib/deliveryDisplay';
 import { importoConsegna, metodoPagamento, nomeFattorino, totalePagina } from '@/lib/archivioRiga';
 import { formatCurrency } from '@/lib/format';
 import { Vuoto } from '../../components/ui/StatoPagina';
+import ErrorePagina from '../../components/ErrorePagina';
+import { ListSkeleton } from '../../components/Skeletons';
 import { Banknote, CreditCard, Wallet } from 'lucide-react';
 const ICONE_PAGAMENTO = { cash: Banknote, pos: CreditCard, other: Wallet };
 
@@ -40,7 +42,10 @@ export default function ArchivePage() {
   const [filtri, setFiltri] = useState(FILTRI_VUOTI);
   const [page, setPage] = useState(1);
   const { data: drivers } = useDriversQuery();
-  const { data: archiveData, isLoading: loading, isFetching } = useArchiveQuery(
+  const {
+    data: archiveData, isLoading: loading, isFetching,
+    isError: erroreArchivio, refetch: rileggiArchivio,
+  } = useArchiveQuery(
     page, 20, filtri, { placeholderData: keepPreviousData },
   );
   const deliveries = ensureArray(archiveData?.deliveries);
@@ -109,10 +114,20 @@ export default function ArchivePage() {
   if (loading) {
     return (
       <Layout title="Archivio">
-        <div className="flex items-center justify-center h-64">
-          <div className="spinner"></div>
-        </div>
+        <div className="p-4"><ListSkeleton rows={6} /></div>
       </Layout>
+    );
+  }
+
+  if (erroreArchivio) {
+    return (
+      <ErrorePagina
+        titoloPagina="Archivio"
+        testid="archivio-errore"
+        titolo="Non riesco a leggere l'archivio"
+        aiuto="La connessione al server non ha risposto. Riprova: le consegne archiviate restano al loro posto."
+        onRiprova={rileggiArchivio}
+      />
     );
   }
 

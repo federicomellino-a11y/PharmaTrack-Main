@@ -7,6 +7,7 @@ import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { safeInvalidateSize } from '@/lib/leafletSafe';
 import { Layout } from '../../components/Layout';
+import { Caricamento } from '../../components/ui/StatoPagina';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
@@ -340,8 +341,8 @@ export default function TrackingPage() {
   if (loading) {
     return (
       <Layout title="Tracking">
-        <div className="flex items-center justify-center h-64">
-          <div className="spinner"></div>
+        <div className="p-4">
+          <Caricamento righe={4} />
         </div>
       </Layout>
     );
@@ -404,8 +405,8 @@ export default function TrackingPage() {
                     <Popup>
                       <div className="text-center p-2">
                         <p className="font-bold text-lg">{driver.name}</p>
-                        <p className="text-sm text-gray-600">{driver.vehicle_type}</p>
-                        <p className="text-xs text-gray-500">{driver.phone}</p>
+                        <p className="text-sm text-muted-foreground">{driver.vehicle_type}</p>
+                        <p className="text-xs text-muted-foreground">{driver.phone}</p>
                         <p className={`text-xs font-medium mt-1 ${presenza.stato === 'live' ? 'text-emerald-700' : presenza.stato === 'in_ritardo' ? 'text-amber-700' : 'text-zinc-600'}`}>
                           {STATI_PRESENZA[presenza.stato].etichetta} · {testoUltimoAggiornamento(driver, adesso)}
                         </p>
@@ -420,7 +421,7 @@ export default function TrackingPage() {
                     <Popup>
                       <div className="text-center p-2">
                         <p className="font-bold text-base">{user?.pharmacy_name || 'La tua farmacia'}</p>
-                        <p className="text-sm text-gray-600">{user?.pharmacy_address}</p>
+                        <p className="text-sm text-muted-foreground">{user?.pharmacy_address}</p>
                       </div>
                     </Popup>
                   </Marker>
@@ -435,7 +436,7 @@ export default function TrackingPage() {
                         <div className="p-2">
                           <p className="font-bold">{delivery.customer_name}</p>
                           <p className="text-sm">{delivery.customer_address}</p>
-                          <p className="text-xs text-gray-500 mt-1">{statusLabels[delivery.status]}</p>
+                          <p className="text-xs text-muted-foreground mt-1">{statusLabels[delivery.status]}</p>
                         </div>
                       </Popup>
                     </Marker>

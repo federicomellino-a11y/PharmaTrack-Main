@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { API } from '@/lib/config';
 import { Layout } from '../../components/Layout';
+import { Caricamento, Vuoto } from '../../components/ui/StatoPagina';
 import { Card, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -89,7 +90,7 @@ export default function DoctorsPage() {
  );
 
  if (loading) {
- return <Layout title="Medici"><div className="flex items-center justify-center h-64"><div className="spinner"></div></div></Layout>;
+ return <Layout title="Medici"><div className="p-4"><Caricamento righe={3} /></div></Layout>;
  }
 
  return (
@@ -111,10 +112,12 @@ export default function DoctorsPage() {
  </div>
 
  {filtered.length === 0 ? (
- <Card><CardContent className="py-12 text-center">
- <Stethoscope className="w-12 h-12 mx-auto mb-4 opacity-50"/>
- <p className="text-muted-foreground">{searchTerm ? 'Nessun risultato' : 'Nessun medico registrato'}</p>
- </CardContent></Card>
+ <Vuoto
+   icona={Stethoscope}
+   testid="medici-vuoto"
+   titolo={searchTerm ? 'Nessun risultato' : 'Nessun medico registrato'}
+   aiuto={searchTerm ? 'Prova con un altro nome o specialità.' : 'Registra i medici per ritrovare subito recapiti e indirizzi.'}
+ />
  ) : (
  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
  {filtered.map((doc, i) => (
