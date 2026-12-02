@@ -90,8 +90,26 @@ export default function IntegrationsPage() {
 
   const loadStatus = () => queryClient.invalidateQueries({ queryKey: ['winfarm-status'] });
 
-  // Il programma per il PC: zip con l'eseguibile e la sua chiave gia' dentro.
-  const downloadApp = async () => {
+  // Lo script PowerShell e' la strada che funziona: legge la finestra di
+  // Winfarm da solo, non ha bisogno di selezionare niente e non richiede
+  // niente da installare prima (PowerShell e' gia' dentro Windows).
+  const scaricaScript = async () => {
+    setDownloadingScript(true);
+    try {
+      const base = encodeURIComponent(window.location.origin);
+      await scaricaFile(`/integrations/winfarm/tray/download?base=${base}`,
+        'pharmatrack-consegna-veloce.ps1', 'application/octet-stream');
+      toast.success('Scaricato: tasto destro sul file, poi Esegui con PowerShell');
+    } catch {
+      toast.error('Download non riuscito, riprova');
+    } finally {
+      setDownloadingScript(false);
+    }
+  };
+
+  // L'eseguibile resta scaricabile ma e' in prova: su alcuni PC non parte.
+  // Finche' non e' affidabile non deve essere la strada indicata al banco.
+  const scaricaEseguibile = async () => {
     setDownloadingApp(true);
     try {
       const base = encodeURIComponent(window.location.origin);
@@ -102,22 +120,6 @@ export default function IntegrationsPage() {
       toast.error('Download non riuscito, riprova');
     } finally {
       setDownloadingApp(false);
-    }
-  };
-
-  // Resta per chi vuole la lettura automatica della finestra: lo script non ha
-  // bisogno di selezionare niente, ma va avviato con PowerShell.
-  const downloadScript = async () => {
-    setDownloadingScript(true);
-    try {
-      const base = encodeURIComponent(window.location.origin);
-      await scaricaFile(`/integrations/winfarm/tray/download?base=${base}`,
-        'pharmatrack-consegna-veloce.ps1', 'application/octet-stream');
-      toast.success('Script scaricato: tasto destro sul file, Esegui con PowerShell');
-    } catch {
-      toast.error('Download non riuscito, riprova');
-    } finally {
-      setDownloadingScript(false);
     }
   };
 
@@ -224,31 +226,39 @@ export default function IntegrationsPage() {
                   <p className="text-xs text-muted-foreground">Programma per il PC del banco, Windows 10 o 11. Niente da installare prima.</p>
                 </div>
               </div>
-              <Button size="sm" className="gap-2" onClick={downloadApp} disabled={downloadingApp} data-testid="scarica-pulsante-magico">
-                {downloadingApp ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+              <Button size="sm" className="gap-2" onClick={scaricaScript} disabled={downloadingScript} data-testid="scarica-pulsante-magico">
+                {downloadingScript ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
                 Scarica
               </Button>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2" data-testid="pulsante-magico-istruzioni">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground mb-2">Si installa una volta</p>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground mb-2">Si prepara una volta</p>
                 <ol className="space-y-1.5 text-sm list-decimal pl-4 marker:text-muted-foreground">
-                  <li>Scarica lo zip e aprilo: dentro ci sono il programma e la sua chiave.</li>
-                  <li>Doppio clic su <b>consegna-veloce.exe</b>. Vicino all’orologio compare la croce verde.</li>
-                  <li>Tasto destro sulla croce → <b>Avvio automatico con Windows</b>.</li>
-                  <li>Su quel PC resta collegato a PharmaTrack in Chrome o Edge.</li>
+                  <li>Scarica il file <b>pharmatrack-consegna-veloce.ps1</b>: la chiave di questo PC è già dentro.</li>
+                  <li>Tasto destro sul file → <b>Esegui con PowerShell</b>. Su Windows 11 prima “Mostra altre opzioni”.</li>
+                  <li>Se Windows chiede conferma: <b>Ulteriori informazioni → Esegui comunque</b>.</li>
+                  <li>Vicino all’orologio compare la croce verde. Tasto destro → <b>Avvio automatico con Windows</b>.</li>
                 </ol>
               </div>
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground mb-2">Si usa così</p>
                 <ol className="space-y-1.5 text-sm list-decimal pl-4 marker:text-muted-foreground">
-                  <li>In Winfarm tieni aperta la vendita e <b>seleziona le righe</b>, cliente compreso.</li>
-                  <li>Premi <kbd className="px-1 rounded bg-secondary text-[11px] font-mono">Ctrl+Shift+C</kbd>.</li>
+                  <li>In Winfarm tieni aperta la vendita: <b>non serve selezionare niente</b>, il programma legge la finestra.</li>
+                  <li>Premi <kbd className="px-1 rounded bg-secondary text-[11px] font-mono">Ctrl+Shift+C</kbd> (o doppio clic sulla croce).</li>
                   <li>Compare l’avviso “Consegna creata”: in PharmaTrack resta da mettere pagamento e indirizzo.</li>
                   <li>Se il cliente non è in anagrafica, il programma apre la scheda per aggiungerlo con l’indirizzo.</li>
                 </ol>
               </div>
+            </div>
+
+            <div className="rounded-lg bg-secondary/50 p-3 text-xs space-y-1" data-testid="comando-powershell">
+              <p className="font-medium">Se il tasto destro non mostra “Esegui con PowerShell”</p>
+              <p className="text-muted-foreground">Apri PowerShell nella cartella Download e incolla:</p>
+              <code className="block font-mono text-[11px] break-all text-foreground">
+                powershell -ExecutionPolicy Bypass -File .\pharmatrack-consegna-veloce.ps1
+              </code>
             </div>
 
             <ul className="text-xs text-muted-foreground space-y-1 border-t pt-3">
@@ -281,15 +291,18 @@ export default function IntegrationsPage() {
               </p>
             </div>
 
-            <p className="text-[11px] text-muted-foreground">
-              C’è anche la versione che legge la finestra da sola, senza selezionare niente:{' '}
-              <button type="button" onClick={downloadScript} disabled={downloadingScript}
-                className="underline underline-offset-2 hover:text-foreground disabled:opacity-60"
-                data-testid="scarica-script-finestra">
-                {downloadingScript ? 'scarico…' : 'scarica lo script (.ps1)'}
-              </button>
-              , va avviata con PowerShell.
-            </p>
+            {/* L'eseguibile: dichiarato per quello che e' oggi. */}
+            <div className="border-t pt-3" data-testid="eseguibile-in-prova">
+              <p className="text-[11px] text-muted-foreground">
+                <b className="text-foreground">Versione .exe in prova:</b> su alcuni PC non parte e non compare la croce verde.
+                Se vuoi provarla, <button type="button" onClick={scaricaEseguibile} disabled={downloadingApp}
+                  className="underline underline-offset-2 hover:text-foreground disabled:opacity-60"
+                  data-testid="scarica-eseguibile">
+                  {downloadingApp ? 'scarico…' : 'scarica lo zip con l’eseguibile'}
+                </button>
+                {' '}e apri lo zip. Se non funziona, resta sullo script qui sopra: fa la stessa cosa.
+              </p>
+            </div>
           </CardContent>
         </Card>
 
