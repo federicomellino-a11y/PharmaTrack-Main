@@ -6,6 +6,7 @@ limita a metterci la cache davanti. Le funzioni prendono id della farmacia e
 periodo e restituiscono un dizionario: nessun oggetto Request, nessuna sessione.
 """
 
+from typing import Optional
 from datetime import datetime, timezone, timedelta
 
 from app.core.clock import ROME_TZ
@@ -42,12 +43,32 @@ async def _somma_periodo(pharmacy_id: str, da: str, a: str) -> dict:
     }
 
 
+# I periodi dei Report, con quanti giorni coprono.
+PERIODI_GIORNI = {"day": 1, "week": 7, "month": 30, "quarter": 90, "year": 365}
+
+
+def inizio_periodo(period: str, adesso: Optional[datetime] = None) -> tuple[datetime, int]:
+    """Da quando si contano i numeri del periodo, e quanti giorni sono.
+
+    "Oggi" parte dalla mezzanotte di oggi: con la formula degli altri periodi
+    (adesso meno N giorni, riportato a mezzanotte) la giornata in corso si
+    sarebbe portata dietro anche il giorno prima, e il banco che chiude i conti
+    la sera avrebbe letto un numero gonfiato.
+    """
+    giorni = PERIODI_GIORNI.get(period, 30)
+    momento = adesso or datetime.now(timezone.utc)
+    if period == "day":
+        inizio = momento.replace(hour=0, minute=0, second=0, microsecond=0)
+    else:
+        inizio = (momento - timedelta(days=giorni)).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
+    return inizio, giorni
+
+
 async def calcola_analytics(pharmacy_id: str, period: str) -> dict:
     """Tutti i KPI del periodo per una farmacia."""
-    days = {"week": 7, "month": 30, "quarter": 90, "year": 365}.get(period, 30)
-    start = (datetime.now(timezone.utc) - timedelta(days=days)).replace(
-        hour=0, minute=0, second=0, microsecond=0
-    )
+    start, days = inizio_periodo(period)
     base = {"pharmacy_id": pharmacy_id, "created_at": {"$gte": start.isoformat()}}
 
     # Revenue + payment split over delivered orders

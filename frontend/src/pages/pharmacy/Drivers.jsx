@@ -6,6 +6,7 @@ import { ensureArray } from '@/lib/collections';
 import { useAuth } from '../../contexts/AuthContext';
 import { Layout } from '../../components/Layout';
 import { Card, CardContent } from '../../components/ui/card';
+import { Caricamento, Vuoto } from '../../components/ui/StatoPagina';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Plus, Search, Truck } from 'lucide-react';
@@ -65,8 +66,8 @@ export default function DriversPage() {
  if (loading) {
  return (
  <Layout title="Fattorini">
- <div className="flex items-center justify-center h-64">
- <div className="spinner"></div>
+ <div className="p-4">
+ <Caricamento righe={4} />
  </div>
  </Layout>
  );
@@ -105,23 +106,14 @@ export default function DriversPage() {
 
  {/* Drivers Grid */}
  {filteredDrivers.length === 0 ? (
- <Card className="">
- <CardContent className="py-12 text-center">
- <Truck className="w-12 h-12 text-muted-foreground/40 mx-auto mb-4"/>
- <p className="text-muted-foreground">
- {searchTerm ? 'Nessun fattorino trovato' : 'Nessun fattorino registrato'}
- </p>
- {!searchTerm && (
- <Button
- onClick={openNewDialog}
- variant="outline"
- className="mt-4"
- >
- Aggiungi il primo fattorino
- </Button>
- )}
- </CardContent>
- </Card>
+ <Vuoto
+   icona={Truck}
+   titolo={searchTerm ? 'Nessun fattorino trovato' : 'Nessun fattorino registrato'}
+   aiuto={searchTerm ? 'Prova con un altro nome o telefono.' : 'Aggiungi il primo fattorino per affidargli le consegne.'}
+   azione={!searchTerm ? (
+     <Button onClick={openNewDialog} variant="outline">Aggiungi il primo fattorino</Button>
+   ) : null}
+ />
  ) : (
  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
  {filteredDrivers.map((driver, index) => (

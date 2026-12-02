@@ -5,7 +5,7 @@ import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { ListSkeleton } from '../../components/Skeletons';
 import ProGate from '../../components/ProGate';
 import {
-  LayoutDashboard, Printer, Trophy, Truck, Users, Wallet,
+  GitCompareArrows, LayoutDashboard, Printer, Trophy, Truck, Users, Wallet,
 } from 'lucide-react';
 import { useAnalyticsQuery } from '@/hooks/queries';
 import PanoramicaReport from '../../components/reports/PanoramicaReport';
@@ -24,7 +24,18 @@ import SquadraReport from '../../components/reports/SquadraReport';
    peggio. Il periodo scelto vale per tutte le schede: si sceglie una volta.
 */
 
-const periodLabels = { week: 'Settimana', month: 'Mese', quarter: 'Trimestre', year: 'Anno' };
+/* I periodi, con il nome che dice davvero quanto coprono. "Mese" da solo
+   lasciava credere al mese di calendario: sono gli ultimi 30 giorni, e ora
+   c'è anche "Oggi" per chi chiude la giornata al banco. */
+const PERIODI = [
+  { valore: 'day', etichetta: 'Oggi', etichettaLunga: 'Oggi' },
+  { valore: 'week', etichetta: '7 giorni', etichettaLunga: 'Ultimi 7 giorni' },
+  { valore: 'month', etichetta: '30 giorni', etichettaLunga: 'Ultimi 30 giorni' },
+  { valore: 'quarter', etichetta: 'Trimestre', etichettaLunga: 'Ultimo trimestre' },
+  { valore: 'year', etichetta: 'Anno', etichettaLunga: 'Ultimo anno' },
+];
+
+const etichettaDi = (period) => (PERIODI.find((voce) => voce.valore === period) || PERIODI[2]).etichettaLunga;
 
 const SCHEDE = [
   { id: 'panoramica', nome: 'Panoramica', icona: LayoutDashboard, Scheda: PanoramicaReport },
@@ -46,6 +57,9 @@ export default function ReportsPage() {
   const [period, setPeriod] = useState('month');
   const [scheda, setScheda] = useState('panoramica');
   const [stampaTutto, setStampaTutto] = useState(false);
+  // Il confronto col periodo prima si può spegnere: chi guarda un trimestre
+  // contro un trimestre vuoto vuole i numeri, non tre "niente da confrontare".
+  const [confronta, setConfronta] = useState(true);
   const { data, isLoading, isError, error, dataUpdatedAt, refetch } = useAnalyticsQuery(period);
 
   // Stampa / PDF: si stampano tutte le schede in fila, non solo quella aperta.
@@ -101,7 +115,7 @@ export default function ReportsPage() {
     );
   }
 
-  const etichetta = periodLabels[period] || 'Periodo';
+  const etichetta = etichettaDi(period);
   const aggiornato = dataUpdatedAt
     ? new Date(dataUpdatedAt).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
     : null;
@@ -121,13 +135,25 @@ export default function ReportsPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2 print:hidden">
             <Tabs value={period} onValueChange={setPeriod}>
-              <TabsList data-testid="period-tabs">
-                <TabsTrigger value="week">Settimana</TabsTrigger>
-                <TabsTrigger value="month">Mese</TabsTrigger>
-                <TabsTrigger value="quarter">Trimestre</TabsTrigger>
-                <TabsTrigger value="year">Anno</TabsTrigger>
+              <TabsList className="flex-wrap" data-testid="period-tabs">
+                {PERIODI.map((voce) => (
+                  <TabsTrigger key={voce.valore} value={voce.valore} data-testid={`periodo-${voce.valore}`}>
+                    {voce.etichetta}
+                  </TabsTrigger>
+                ))}
               </TabsList>
             </Tabs>
+            <Button
+              variant={confronta ? 'secondary' : 'outline'}
+              size="sm"
+              onClick={() => setConfronta((prima) => !prima)}
+              aria-pressed={confronta}
+              className="gap-2"
+              data-testid="toggle-confronto"
+              title="Mostra o nascondi il confronto con il periodo precedente"
+            >
+              <GitCompareArrows className="h-4 w-4" />Confronto
+            </Button>
             <Button
               variant="outline"
               size="sm"
@@ -168,13 +194,13 @@ export default function ReportsPage() {
               return (
                 <div key={voce.id} className="space-y-5">
                   <h2 className="border-b border-border pb-2 text-lg font-bold">{voce.nome}</h2>
-                  <Scheda dati={data} etichettaPeriodo={etichetta} />
+                  <Scheda dati={data} etichettaPeriodo={etichetta} mostraConfronto={confronta} />
                 </div>
               );
             })}
           </div>
         ) : (
-          <SchedaAttiva dati={data} etichettaPeriodo={etichetta} />
+          <SchedaAttiva dati={data} etichettaPeriodo={etichetta} mostraConfronto={confronta} />
         )}
       </div>
     </Layout>

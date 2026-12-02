@@ -327,7 +327,7 @@ export const Layout = ({ children, title }) => {
               {title && (
                 <>
                   <ChevronRight className="w-3.5 h-3.5" />
-                  <span className="text-foreground font-semibold">{title}</span>
+                  <span className="text-foreground font-semibold" data-testid="titolo-pagina">{title}</span>
                 </>
               )}
             </nav>
