@@ -30,7 +30,7 @@ import (
 	"unsafe"
 )
 
-const versione = 11
+const versione = 12
 
 //go:embed assets/icona.ico
 var risorsaIcona embed.FS
@@ -41,6 +41,7 @@ const (
 	idTasto           = 3
 	idAvvio           = 4
 	idLog             = 5
+	idUltimaLettura   = 7
 	idAggiorna        = 6
 	idEsci            = 9
 	intervalloBattito = 5 * time.Minute
@@ -189,6 +190,7 @@ func mostraMenu() {
 	procAppendMenu.Call(menu, opzioni, idAvvio, uintptr(unsafe.Pointer(puntatoreUtf16("Avvio automatico con Windows"))))
 	voce(idAggiorna, "Controlla aggiornamenti")
 	voce(idLog, "Apri il registro")
+	voce(idUltimaLettura, "Apri l'ultima lettura dello schermo")
 	procAppendMenu.Call(menu, mfSeparator, 0, 0)
 	voce(idEsci, "Esci")
 
@@ -223,6 +225,12 @@ func eseguiComando(comando uintptr) {
 		notifica("Avvio automatico", mappaAvvio(statoAvvio), false)
 	case idAggiorna:
 		go controllaAggiornamento(true)
+	case idUltimaLettura:
+		if !apriPercorso(percorsoLettura()) {
+			apriCartella(percorsoLettura())
+			avvisoVisibile("Ultima lettura",
+				"Non riesco ad aprire il file.\n\nL'ultima lettura dello schermo e' qui:\n"+percorsoLettura())
+		}
 	case idLog:
 		if !apriPercorso(percorsoLog()) {
 			apriCartella(percorsoLog())
@@ -237,12 +245,20 @@ func eseguiComando(comando uintptr) {
 // --- la vendita ---
 
 // prendiVenditaDalloSchermo fa leggere la finestra al lettore PowerShell e
-// manda al server quello che ha visto. Torna (nil, 0, motivo) se la lettura non
-// e' riuscita: chi chiama decide se ripiegare sulla selezione.
+// manda al server quello che ha visto.
+//
+// Le finestre di Winfarm aperte possono essere piu' di una e la prima non e'
+// sempre la vendita: si prova la migliore, e se il server dice che non ci ha
+// capito niente si prova la successiva (prima senza riconoscimento del testo,
+// che e' la parte lenta, poi con). Torna (nil, 0, motivo) se nessuna funziona.
 func prendiVenditaDalloSchermo() (*venditaLetta, int, string) {
-	lettoSchermo, err := leggiSchermo()
+	lettoSchermo, err := leggiSchermo(-1, false)
 	if err != nil {
 		return nil, 0, "Lettura dello schermo non riuscita: " + err.Error()
+	}
+	for _, finestra := range lettoSchermo.Candidati {
+		scriviLog("finestra: %q (pid %d, %d controlli, vendita: %v)",
+			finestra.Titolo, finestra.Pid, finestra.Controlli, finestra.Vendita)
 	}
 	if !lettoSchermo.OK {
 		motivo := lettoSchermo.Motivo
@@ -253,11 +269,65 @@ func prendiVenditaDalloSchermo() (*venditaLetta, int, string) {
 	}
 	scriviLog("vendita: letti %d controlli e %d parole dallo schermo",
 		len(lettoSchermo.Controlli), len(lettoSchermo.Parole))
+	// Se il riconoscimento non arriva a cliente e totale, nel registro finisce
+	// quello che il programma ha visto: senza questi dati si tira a indovinare.
 	letto, stato, motivo := leggiVenditaDaiControlli(lettoSchermo.Controlli, lettoSchermo.Parole)
-	if letto != nil && letto.ProdottiTesto != "" {
-		scriviLog("vendita: prodotti %q", letto.ProdottiTesto)
+	if letto != nil && letto.Utilizzabile {
+		if letto.ProdottiTesto != "" {
+			scriviLog("vendita: prodotti %q", letto.ProdottiTesto)
+		}
+		return letto, stato, ""
 	}
-	return letto, stato, motivo
+	// La prima finestra non basta: si provano le altre. Solo testi (veloce);
+	// quando una regge, si rilegge quella con anche i prodotti.
+	for indice := 1; indice < len(lettoSchermo.Candidati); indice++ {
+		scriviLog("vendita: provo la finestra %d", indice)
+		prova, errore := leggiSchermo(indice, true)
+		if errore != nil || !prova.OK {
+			continue
+		}
+		candidato, _, _ := leggiVenditaDaiControlli(prova.Controlli, nil)
+		if candidato == nil || !candidato.Utilizzabile {
+			continue
+		}
+		// Trovata: la si rilegge con i prodotti, cosi' la scheda arriva piena.
+		completa, erroreCompleto := leggiSchermo(indice, false)
+		if erroreCompleto == nil && completa.OK {
+			if conProdotti, statoPieno, _ := leggiVenditaDaiControlli(completa.Controlli, completa.Parole); conProdotti != nil && conProdotti.Utilizzabile {
+				scriviLog("vendita: riconosciuta dalla finestra %d, prodotti %q", indice, conProdotti.ProdottiTesto)
+				return conProdotti, statoPieno, ""
+			}
+		}
+		scriviLog("vendita: riconosciuta dalla finestra %d (senza prodotti)", indice)
+		return candidato, 200, ""
+	}
+	scriviLog("vendita: nessuna finestra riconosciuta; controlli letti: %s",
+		riassuntoControlli(lettoSchermo.Controlli))
+	if motivo != "" {
+		return nil, stato, motivo
+	}
+	return nil, stato, ""
+}
+
+// riassuntoControlli mette in una riga di registro i testi letti, per capire
+// dall'assistenza cosa c'era davvero sulla schermata.
+func riassuntoControlli(controlli []string) string {
+	const massimo = 60
+	pezzi := make([]string, 0, massimo)
+	for indice, testo := range controlli {
+		if indice >= massimo {
+			pezzi = append(pezzi, "...")
+			break
+		}
+		testo = strings.TrimSpace(testo)
+		if len([]rune(testo)) > 40 {
+			testo = string([]rune(testo)[:40]) + "…"
+		}
+		if testo != "" {
+			pezzi = append(pezzi, testo)
+		}
+	}
+	return strings.Join(pezzi, " | ")
 }
 
 func prendiVendita() {

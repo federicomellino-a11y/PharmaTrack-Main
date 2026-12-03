@@ -20,14 +20,19 @@ server, dove vivono le regole di riconoscimento.
 
 # Funzioni PowerShell condivise: finestra di Winfarm, accessibilita' e parole
 # lette dallo schermo con il riconoscimento del testo di Windows 10/11.
-FUNZIONI_LETTURA = r'''function Leggi-Vendita {
+FUNZIONI_LETTURA = r'''function Leggi-Finestre {
     <#
-      Restituisce l'elenco dei testi della finestra di vendita. Fra le finestre
-      Winfarm si sceglie quella con la vendita aperta: le altre sono pannelli e
-      i loro testi confonderebbero il riconoscimento.
+      Tutte le finestre di Winfarm, dalla piu' probabile alla meno.
+
+      Non si sceglie qui, e non si sceglie con un confronto esatto: il 3/12 la
+      scelta automatica ha preso una finestra da 78 controlli senza cliente ne'
+      totale (la vendita era in un'altra), e il programma ha detto "vendita non
+      riconosciuta". Quindi: l'elenco completo, in ordine, e la decisione a chi
+      sa leggere i testi - il server. La prima della lista resta quella con
+      "Vendita Aperta" (confronto tollerante: maiuscole, spazi) e piu' testi.
     #>
     $radice = [System.Windows.Automation.AutomationElement]::RootElement
-    $migliori = @()
+    $elenco = @()
     foreach ($proc in (Get-Process | Where-Object {
                 $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -match 'win\s*farm' })) {
         $condizione = New-Object System.Windows.Automation.PropertyCondition(
@@ -44,16 +49,28 @@ FUNZIONI_LETTURA = r'''function Leggi-Vendita {
         } catch { }
         $rettangolo = $null
         try { $rettangolo = $finestra.Current.BoundingRectangle } catch { }
-        $migliori += [pscustomobject]@{
+        $vendita = @($testi | Where-Object { $_ -match '^\s*vendita\s+aperta\s*$' }).Count -gt 0
+        $elenco += [pscustomobject]@{
+            Titolo = $proc.MainWindowTitle
+            Pid = $proc.Id
             Testi = $testi
             Rettangolo = $rettangolo
-            Vendita = ($testi -contains 'Vendita Aperta')
+            Vendita = $vendita
         }
     }
-    if (-not $migliori) { return $null }
-    $scelta = $migliori | Sort-Object -Property @{ Expression = { $_.Vendita }; Descending = $true },
-                                            @{ Expression = { $_.Testi.Count }; Descending = $true } |
-        Select-Object -First 1
+    if (-not $elenco) { return $null }
+    return @($elenco | Sort-Object -Property @{ Expression = { $_.Vendita }; Descending = $true },
+                                            @{ Expression = { $_.Testi.Count }; Descending = $true })
+}
+
+function Leggi-Vendita {
+    <#
+      I testi della finestra di vendita: la prima della lista di Leggi-Finestre.
+      Restituisce $null se Winfarm non e' aperto.
+    #>
+    $finestre = @(Leggi-Finestre)
+    if ($finestre.Count -eq 0 -or -not $finestre[0]) { return $null }
+    $scelta = $finestre[0]
     $script:rettangoloVendita = $scelta.Rettangolo
     return $scelta.Testi
 }
@@ -114,11 +131,15 @@ function Leggi-Parole {
 
 # Programma autonomo: nessuna icona, nessun tasto, nessuna configurazione.
 # Scrive un JSON con quello che ha visto e termina. Lo lancia l'eseguibile.
-SCRIPT_LETTORE = r'''param([Parameter(Mandatory = $true)][string]$OutFile)
+SCRIPT_LETTORE = r'''param(
+    [Parameter(Mandatory = $true)][string]$OutFile,
+    [int]$Indice = -1,
+    [switch]$SoloControlli
+)
 # pharmatrack-lettore.ps1  --  legge la vendita aperta in Winfarm
 # Generato da PharmaTrack: non serve modificarlo, si riscarica da solo.
 #
-# Scrive in -OutFile un JSON: { ok, motivo, controlli: [...], parole: [...] }
+# Scrive in -OutFile un JSON: { ok, motivo, controlli, parole, candidati, scelta }
 # "controlli" sono i testi che Windows espone all'accessibilita', "parole" sono
 # le parole lette dallo schermo con la loro posizione (i prodotti stanno in una
 # griglia che Windows non sa leggere come testo).
@@ -144,12 +165,30 @@ function Scrivi-Log($testo) {
 $controlli = @()
 $parole = @()
 $motivo = ''
+$candidati = @()
+$scelta = $null
 try {
-    $controlli = @(Leggi-Vendita)
-    if ($controlli.Count -eq 0) {
+    $finestre = @(Leggi-Finestre)
+    if ($finestre.Count -eq 0 -or -not $finestre[0]) {
         $motivo = 'Winfarm non trovato: apri la schermata di vendita e riprova.'
     } else {
-        $parole = @(Leggi-Parole)
+        foreach ($f in $finestre) {
+            $candidati += [pscustomobject]@{
+                titolo = $f.Titolo
+                pid = $f.Pid
+                vendita = [bool]$f.Vendita
+                controlli = $f.Testi.Count
+            }
+        }
+        # -Indice sceglie una finestra precisa: l'eseguibile prova la prima e,
+        # se il server non ci capisce niente, le altre.
+        if ($Indice -ge 0 -and $Indice -lt $finestre.Count) { $scelta = $finestre[$Indice] }
+        else { $scelta = $finestre[0] }
+        $script:rettangoloVendita = $scelta.Rettangolo
+        $controlli = @($scelta.Testi)
+        if ($controlli.Count -gt 0 -and -not $SoloControlli) {
+            $parole = @(Leggi-Parole)
+        }
     }
 } catch {
     $motivo = 'Lettura non riuscita: ' + $_.Exception.Message
@@ -161,6 +200,8 @@ $esito = [pscustomobject]@{
     motivo = $motivo
     controlli = $controlli
     parole = $parole
+    candidati = $candidati
+    scelta = $(if ($scelta) { [pscustomobject]@{ titolo = $scelta.Titolo; pid = $scelta.Pid; vendita = [bool]$scelta.Vendita } } else { $null })
 }
 $json = $esito | ConvertTo-Json -Depth 5 -Compress
 [System.IO.File]::WriteAllText($OutFile, $json, (New-Object System.Text.UTF8Encoding($false)))

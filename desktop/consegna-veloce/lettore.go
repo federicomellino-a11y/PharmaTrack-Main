@@ -26,16 +26,30 @@ import (
 
 const nomeLettore = "lettore.ps1"
 
+// candidatoFinestra e' una finestra di Winfarm trovata aperta: il lettore le
+// elenca tutte e il programma le prova in ordine, perche' il 3/12 la prima
+// scelta era una finestra da 78 controlli senza cliente ne' totale.
+type candidatoFinestra struct {
+	Titolo    string `json:"titolo"`
+	Pid       int    `json:"pid"`
+	Vendita   bool   `json:"vendita"`
+	Controlli int    `json:"controlli"`
+}
+
 // letturaSchermo e' quello che il lettore scrive nel file di uscita.
 type letturaSchermo struct {
 	OK        bool                     `json:"ok"`
 	Motivo    string                   `json:"motivo"`
 	Controlli []string                 `json:"controlli"`
 	Parole    []map[string]interface{} `json:"parole"`
+	Candidati []candidatoFinestra      `json:"candidati"`
+	Scelta    *candidatoFinestra       `json:"scelta"`
 }
 
 func percorsoLettore() string { return filepath.Join(cartellaDati(), nomeLettore) }
-func percorsoLettura() string { return filepath.Join(cartellaDati(), "lettura.json") }
+// Il file resta su disco dopo la lettura: se qualcosa non viene riconosciuto,
+// e' quello che si manda all'assistenza per capire cosa ha visto il programma.
+func percorsoLettura() string { return filepath.Join(cartellaDati(), "ultima-lettura.json") }
 
 // scaricaLettore prende lo script di lettura dal server. Torna nil se e'
 // arrivato; se non arriva, resta valido quello che c'e' gia' su disco.
@@ -79,7 +93,9 @@ func assicuraLettore() bool {
 }
 
 // leggiSchermo fa girare il lettore e restituisce quello che ha visto.
-func leggiSchermo() (*letturaSchermo, error) {
+// indice -1 = la finestra che il lettore ritiene migliore; soloControlli evita
+// il riconoscimento del testo (lento) quando serve solo capire se i testi bastano.
+func leggiSchermo(indice int, soloControlli bool) (*letturaSchermo, error) {
 	if !assicuraLettore() {
 		return nil, fmt.Errorf("lettore dello schermo non disponibile")
 	}
@@ -87,9 +103,15 @@ func leggiSchermo() (*letturaSchermo, error) {
 	_ = os.Remove(uscita)
 	contesto, annulla := context.WithTimeout(context.Background(), 30*time.Second)
 	defer annulla()
-	comando := exec.CommandContext(contesto, "powershell.exe",
-		"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-		"-File", percorsoLettore(), "-OutFile", uscita)
+	argomenti := []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+		"-File", percorsoLettore(), "-OutFile", uscita}
+	if indice >= 0 {
+		argomenti = append(argomenti, "-Indice", fmt.Sprintf("%d", indice))
+	}
+	if soloControlli {
+		argomenti = append(argomenti, "-SoloControlli")
+	}
+	comando := exec.CommandContext(contesto, "powershell.exe", argomenti...)
 	// -H windowsgui: senza questo flag si vedrebbe lampeggiare una finestra nera
 	// a ogni pressione del tasto.
 	comando.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
