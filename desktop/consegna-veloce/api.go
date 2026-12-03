@@ -50,6 +50,10 @@ type venditaLetta struct {
 	IndirizzoManca bool                   `json:"indirizzo_da_chiedere"`
 	Intestazione   map[string]interface{} `json:"intestazione"`
 	ProdottiTesto  string                 `json:"prodotti_testo"`
+	// ClienteDaScegliere: la vendita si legge (importo e prodotti) ma in
+	// Winfarm non c'e' un cliente selezionato. La consegna non si crea - il
+	// cliente porta l'indirizzo - ma la scheda si apre gia' compilata.
+	ClienteDaScegliere bool `json:"cliente_da_scegliere"`
 }
 
 func testo(mappa map[string]interface{}, chiave string) string {

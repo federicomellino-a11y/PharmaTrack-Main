@@ -294,9 +294,10 @@ export default function IntegrationsPage() {
             {/* L'eseguibile: dichiarato per quello che e' oggi. */}
             <div className="border-t pt-3" data-testid="eseguibile-in-prova">
               <p className="text-[11px] text-muted-foreground">
-                <b className="text-foreground">Versione .exe (v12) in prova:</b> legge la vendita dallo schermo come lo script,
-                senza selezionare niente. La v12 prova tutte le finestre di Winfarm aperte invece di fidarsi della prima
-                e tiene da parte l'ultima lettura per l'assistenza (menu → Apri l'ultima lettura).
+                <b className="text-foreground">Versione .exe (v13) in prova:</b> legge la vendita dallo schermo come lo script,
+                senza selezionare niente, e la legge anche quando in Winfarm non c'è un cliente selezionato: importo e
+                prodotti arrivano lo stesso e il cliente lo scegli nella scheda. Il menu ha "Apri l'ultima lettura dello
+                schermo" per l'assistenza.
                 Se vuoi provarla, <button type="button" onClick={scaricaEseguibile} disabled={downloadingApp}
                   className="underline underline-offset-2 hover:text-foreground disabled:opacity-60"
                   data-testid="scarica-eseguibile">
