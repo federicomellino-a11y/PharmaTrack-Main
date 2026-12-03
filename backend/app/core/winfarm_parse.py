@@ -544,6 +544,10 @@ def _parole_pulite(parole: list | None) -> list[dict]:
 _RUMORE = (
     "descrizion", "codice", "q.t", "q.ta", "cat.", "totale", "subtotale",
     "segnalazion", "in corso", "sconto", "iva", "importo",
+    # Colonne e pannelli laterali: il 3/12 sono arrivati come prodotti
+    # "Info", "2x Giac." e "Scorte" insieme al farmaco vero.
+    "info", "giac", "giac.", "giacenza", "scorte", "scorta", "magazzino",
+    "ubicazione", "prezzo", "prezzi", "scadenza", "lotto", "note",
 )
 
 
@@ -553,7 +557,8 @@ def _riga_di_rumore(nome: str) -> bool:
         return True
     if basso in _RUMORE:
         return True
-    if any(basso.startswith(r) for r in ("descrizion", "segnalazion", "in corso")):
+    if any(basso.startswith(r) for r in ("descrizion", "segnalazion", "in corso",
+                                         "scorte", "scorta", "magazz", "ubicaz")):
         return True
     return False
 
@@ -580,8 +585,11 @@ def _nome_e_quantita(riga: list[dict], x_fine: float) -> tuple[str, int | None]:
     nome: list[str] = []
     resto: list[dict] = []
     for parola in sorted(riga, key=lambda p: p["x"]):
-        if not resto and (nome and (parola["x"] + parola["w"] / 2 >= x_fine or _e_colonna(parola["t"]))):
-            resto = [parola]
+        # Una parola che sta oltre la fine della colonna dei nomi non puo'
+        # iniziare un nome: e' una colonna (o un pannello) e da sola in una riga
+        # diventava un prodotto inventato ("Info", "Scorte").
+        if parola["x"] + parola["w"] / 2 >= x_fine or (nome and _e_colonna(parola["t"])):
+            resto.append(parola)
             continue
         if resto:
             resto.append(parola)

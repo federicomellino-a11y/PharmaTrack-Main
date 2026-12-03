@@ -26,7 +26,8 @@ from _finto_db import FintoDb  # noqa: E402
 from app.core import winfarm_lettore, winfarm_tray  # noqa: E402
 from app.routers import integrations  # noqa: E402
 
-FUNZIONI = ("function Leggi-Vendita", "function Attendi-WinRT", "function Leggi-Parole")
+FUNZIONI = ("function Leggi-Finestre", "function Leggi-Vendita",
+            "function Attendi-WinRT", "function Leggi-Parole")
 
 
 def test_il_lettore_autonomo_contiene_le_funzioni_condivise():
@@ -40,10 +41,13 @@ def test_il_lettore_autonomo_contiene_le_funzioni_condivise():
 def test_il_lettore_scrive_un_json_con_controlli_e_parole():
     script = winfarm_lettore.script_lettore()
     # il contratto con l'eseguibile: file di uscita, UTF-8, stesse chiavi
-    assert "param([Parameter(Mandatory = $true)][string]$OutFile)" in script
+    assert "[Parameter(Mandatory = $true)][string]$OutFile" in script
     assert "WriteAllText($OutFile" in script
-    for chiave in ("ok =", "motivo =", "controlli =", "parole ="):
+    for chiave in ("ok =", "motivo =", "controlli =", "parole =", "candidati =", "scelta ="):
         assert chiave in script, chiave
+    # l'eseguibile sceglie la finestra: deve poterla indicare e saltare l'OCR
+    assert "[int]$Indice" in script
+    assert "[switch]$SoloControlli" in script
     assert "UTF8Encoding($false)" in script
 
 
@@ -79,5 +83,5 @@ async def test_la_rotta_del_lettore_serve_lo_script_col_token_del_pc(monkeypatch
         FintaRichiesta(headers={"X-Bridge-Token": "wf_buona"}))
     testo = risposta.body.decode("utf-8-sig")
     assert 'filename="pharmatrack-lettore.ps1"' in risposta.headers["Content-Disposition"]
-    assert "function Leggi-Vendita" in testo
+    assert "function Leggi-Finestre" in testo
     assert len(testo) > 3000

@@ -298,6 +298,28 @@ def test_prodotti_righe_ripetute_e_intestazioni_non_contano():
     assert prodotti_da_parole(righe) == [{"nome": "TAVEGIL*20CPR", "quantita": 1}]
 
 
+def test_prodotti_colonne_e_pannelli_non_diventano_prodotti():
+    """Il caso vero del 3/12: "ATETRAGEN CPR; Info; 2x Giac.; Scorte".
+
+    Intorno alla griglia ci sono colonne (Info, Giac., Scorte) che l'OCR legge
+    come parole isolate: da sole in una riga diventavano prodotti.
+    """
+    from app.core.winfarm_parse import prodotti_da_parole
+    parole = [
+        _p("Descrizione", 213, 128, 92, 18), _p("Info", 1000, 128, 30, 18),
+        _p("Cl.", 527, 128, 22, 18), _p("Q.tà", 694, 128, 34, 18),
+        _p("ATETRAGEN", 20, 160, 120), _p("CPR", 148, 160, 40),
+        _p("A", 528, 160, 16), _p("1", 724, 160, 10),
+        # pannello laterale, righe sue
+        _p("Info", 1000, 160, 30, 18),
+        _p("Giac.", 1000, 200, 40, 18), _p("2", 1044, 200, 10, 18),
+        _p("Scorte", 1000, 240, 50, 18),
+    ]
+    prodotti = prodotti_da_parole(parole)
+    assert [p["nome"] for p in prodotti] == ["ATETRAGEN CPR"]
+    assert prodotti[0]["quantita"] == 1
+
+
 def test_testo_prodotti_non_taglia_un_nome_a_meta():
     from app.core.winfarm_parse import testo_prodotti
     prodotti = [{"nome": "FARMACO" + str(i) + "*" + "X" * 40, "quantita": 1} for i in range(20)]
