@@ -3,10 +3,10 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 
-/* La pagina Integrazioni deve indicare come strada principale il programma che
-   funziona davvero (lo script PowerShell) e dire la verita' sull'eseguibile:
-   e' in prova e su alcuni PC non parte. Se qualcuno rimette l'exe davanti, il
-   banco torna a scaricare la cosa che non gli funziona. */
+/* La pagina Integrazioni deve offrire tutti e due i modi per installare la
+   consegna veloce (script PowerShell e programma .exe), alla pari, ognuno con i
+   suoi passi. Prima l'exe era nascosto in una riga "in prova": chi preferisce
+   un programma normale non capiva che esisteva. */
 
 const get = vi.fn();
 
@@ -43,7 +43,7 @@ describe('Integrazioni: quale programma scaricare', () => {
   });
   afterEach(cleanup);
 
-  it('il pulsante principale scarica lo script PowerShell', async () => {
+  it('lo script si scarica dal suo pulsante', async () => {
     render(<IntegrationsPage />);
     fireEvent.click(screen.getByTestId('scarica-pulsante-magico'));
     await waitFor(() => expect(get).toHaveBeenCalledWith(
@@ -52,20 +52,33 @@ describe('Integrazioni: quale programma scaricare', () => {
     ));
   });
 
-  it("l'eseguibile e' dichiarato in prova e non e' la strada indicata", () => {
+  it("l'eseguibile si scarica dal suo pulsante (zip)", async () => {
     render(<IntegrationsPage />);
-    const blocco = screen.getByTestId('eseguibile-in-prova');
-    expect(blocco.textContent).toContain('in prova');
-    expect(blocco.textContent).toContain('v13');
-    expect(blocco.textContent).toContain('dallo schermo');
-    expect(screen.getByTestId('scarica-eseguibile')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('scarica-eseguibile'));
+    await waitFor(() => expect(get).toHaveBeenCalledWith(
+      'https://api.test/api/integrations/winfarm/app/download?base=http%3A%2F%2Flocalhost%3A3000',
+      expect.objectContaining({ withCredentials: true }),
+    ));
   });
 
-  it('le istruzioni dicono che non serve selezionare niente in Winfarm', () => {
+  it('i due modi stanno alla pari, ognuno con i suoi passi', () => {
     render(<IntegrationsPage />);
-    const istruzioni = screen.getByTestId('pulsante-magico-istruzioni');
-    expect(istruzioni.textContent).toContain('non serve selezionare niente');
-    expect(istruzioni.textContent).toContain('Esegui con PowerShell');
+    const script = screen.getByTestId('opzione-script');
+    const exe = screen.getByTestId('opzione-exe');
+    expect(script.textContent).toContain('Opzione 1');
+    expect(exe.textContent).toContain('Opzione 2');
+    expect(script.textContent).toContain('.ps1');
+    expect(exe.textContent).toContain('.exe');
+    // i passi di installazione sono diversi e ci sono tutti e due
+    expect(screen.getByTestId('passi-script').textContent).toContain('Esegui con PowerShell');
+    expect(screen.getByTestId('passi-exe').textContent).toContain('cartella vera');
+  });
+
+  it("le istruzioni comuni dicono che non serve selezionare niente in Winfarm", () => {
+    render(<IntegrationsPage />);
+    const comuni = screen.getByTestId('pulsante-magico-istruzioni');
+    expect(comuni.textContent).toContain('non serve selezionare niente');
+    expect(comuni.textContent).toContain('Avvio automatico');
     expect(screen.getByTestId('comando-powershell').textContent).toContain('ExecutionPolicy Bypass');
   });
 });
