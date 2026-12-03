@@ -84,6 +84,14 @@ func scaricaDaAPI(percorso string) (int, []byte, error) {
 // i testi che Windows espone all'accessibilita' e le parole riconosciute nella
 // fotografia della finestra. E' la stessa chiamata che fa lo script .ps1.
 func leggiVenditaDaiControlli(controlli []string, parole []map[string]interface{}) (*venditaLetta, int, string) {
+	// Il server rifiuta i corpi oltre 200 kB: una finestra molto piena non deve
+	// trasformarsi in "Lettura non riuscita (413)".
+	if len(controlli) > 3000 {
+		controlli = controlli[:3000]
+	}
+	if len(parole) > 2500 {
+		parole = parole[:2500]
+	}
 	corpo := map[string]interface{}{"controlli": controlli}
 	if len(parole) > 0 {
 		corpo["parole"] = parole
