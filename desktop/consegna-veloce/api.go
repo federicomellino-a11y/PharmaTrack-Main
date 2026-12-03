@@ -25,7 +25,7 @@ func chiamata(metodo, percorso string, corpo interface{}) (int, []byte, error) {
 		}
 		lettura = bytes.NewReader(dati)
 	}
-	url := strings.TrimRight(cfg.BaseURL, "/") + percorso
+	url := cfg.API() + percorso
 	req, err := http.NewRequest(metodo, url, lettura)
 	if err != nil {
 		return 0, nil, err
@@ -147,7 +147,7 @@ func battito() (bool, error) {
 
 // scaricaEseguibile prende la versione nuova del programma.
 func scaricaEseguibile(destinazione string) error {
-	url := strings.TrimRight(cfg.BaseURL, "/") + "/api/integrations/winfarm/app/download?formato=exe"
+	url := cfg.API() + "/api/integrations/winfarm/app/download?formato=exe"
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
 		return err
