@@ -30,7 +30,7 @@ import (
 	"unsafe"
 )
 
-const versione = 12
+const versione = 13
 
 //go:embed assets/icona.ico
 var risorsaIcona embed.FS
@@ -269,15 +269,27 @@ func prendiVenditaDalloSchermo() (*venditaLetta, int, string) {
 	}
 	scriviLog("vendita: letti %d controlli e %d parole dallo schermo",
 		len(lettoSchermo.Controlli), len(lettoSchermo.Parole))
-	// Se il riconoscimento non arriva a cliente e totale, nel registro finisce
-	// quello che il programma ha visto: senza questi dati si tira a indovinare.
 	letto, stato, motivo := leggiVenditaDaiControlli(lettoSchermo.Controlli, lettoSchermo.Parole)
-	if letto != nil && letto.Utilizzabile {
+	if letto != nil {
 		if letto.ProdottiTesto != "" {
 			scriviLog("vendita: prodotti %q", letto.ProdottiTesto)
 		}
-		return letto, stato, ""
+		if letto.Utilizzabile {
+			return letto, stato, ""
+		}
 	}
+	// Vendita letta a meta' (importo e prodotti, cliente non selezionato in
+	// Winfarm): si tiene da parte e si prova comunque un'altra finestra, perche'
+	// magari la vendita intera sta in un'altra.
+	parziale := letto
+	if parziale != nil && !parziale.ClienteDaScegliere {
+		parziale = nil
+	}
+	if parziale != nil {
+		scriviLog("vendita: letta senza cliente (importo %v), provo le altre finestre",
+			parziale.Campi["importo"])
+	}
+
 	// La prima finestra non basta: si provano le altre. Solo testi (veloce);
 	// quando una regge, si rilegge quella con anche i prodotti.
 	for indice := 1; indice < len(lettoSchermo.Candidati); indice++ {
@@ -287,7 +299,16 @@ func prendiVenditaDalloSchermo() (*venditaLetta, int, string) {
 			continue
 		}
 		candidato, _, _ := leggiVenditaDaiControlli(prova.Controlli, nil)
-		if candidato == nil || !candidato.Utilizzabile {
+		if candidato == nil {
+			continue
+		}
+		if !candidato.Utilizzabile && !candidato.ClienteDaScegliere {
+			continue
+		}
+		if parziale == nil && candidato.ClienteDaScegliere {
+			parziale = candidato
+		}
+		if !candidato.Utilizzabile {
 			continue
 		}
 		// Trovata: la si rilegge con i prodotti, cosi' la scheda arriva piena.
@@ -300,6 +321,9 @@ func prendiVenditaDalloSchermo() (*venditaLetta, int, string) {
 		}
 		scriviLog("vendita: riconosciuta dalla finestra %d (senza prodotti)", indice)
 		return candidato, 200, ""
+	}
+	if parziale != nil {
+		return parziale, stato, ""
 	}
 	scriviLog("vendita: nessuna finestra riconosciuta; controlli letti: %s",
 		riassuntoControlli(lettoSchermo.Controlli))
@@ -372,10 +396,20 @@ func prendiVendita() {
 		avvisoVisibile("Consegna veloce", motivo)
 		return
 	}
-	if letto == nil || !letto.Utilizzabile {
+	if letto == nil || (!letto.Utilizzabile && !letto.ClienteDaScegliere) {
 		scriviLog("parse: vendita non riconosciuta")
 		avvisoVisibile("Vendita non riconosciuta",
-			"Non ho letto cliente e totale. Apri Winfarm sulla vendita, con il cliente selezionato, e riprova.")
+			"Non ho letto il totale. Apri Winfarm sulla vendita e riprova.")
+		return
+	}
+	// In Winfarm spesso non c'e' un cliente selezionato: importo e prodotti ci
+	// sono lo stesso, quindi non si perde la vendita. Si apre la scheda
+	// compilata e il cliente lo sceglie la farmacia (con il suo indirizzo).
+	if letto.ClienteDaScegliere && testo(letto.Campi, "cliente") == "" {
+		scriviLog("vendita: nessun cliente in Winfarm, apro la scheda con importo e prodotti")
+		apriModulo("", letto.Campi, letto.ProdottiTesto)
+		notifica("Scegli il cliente",
+			"Vendita letta: importo e prodotti sono già nella scheda.", false)
 		return
 	}
 	cliente := testo(letto.Campi, "cliente")

@@ -215,6 +215,29 @@ def test_accessibilita_non_confonde_i_pulsanti_con_il_cliente():
     assert esito["intestazione"]["numero_cliente"] == "217"
 
 
+def test_accessibilita_senza_cliente_ma_con_totale_e_una_vendita_da_completare():
+    """3/12: in Winfarm spesso nessuno seleziona il cliente.
+
+    La consegna non si puo' creare (l'indirizzo viene dall'anagrafica del
+    cliente), ma importo e prodotti si leggono lo stesso: la scheda si apre
+    gia' compilata e il cliente lo sceglie la farmacia.
+    """
+    controlli = ["Vendita Aperta", "Cliente Aperto", "14,90", "Totale Pezzi 2"]
+    esito = estrai_vendita_da_controlli(controlli)
+    assert esito["campi"]["cliente"] is None
+    assert esito["campi"]["importo"] == 14.90
+    assert esito["utilizzabile"] is False
+    assert esito["cliente_da_scegliere"] is True
+
+
+def test_accessibilita_con_cliente_non_chiede_di_sceglierlo():
+    esito = estrai_vendita_da_controlli(
+        ["Cliente MELLINO FEDERICO [ NV 175 ]", "14,90", "Vendita Aperta"])
+    assert esito["campi"]["cliente"] == "MELLINO FEDERICO"
+    assert esito["utilizzabile"] is True
+    assert esito["cliente_da_scegliere"] is False
+
+
 def test_accessibilita_ignora_i_prezzi_di_costo():
     """I costi portano il simbolo € e le percentuali il %: non sono il totale."""
     controlli = ["9,70 €", "28,41 %", "0,00", "14,90", "0,00"]
