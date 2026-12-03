@@ -27,10 +27,11 @@ from app.routers import integrations  # noqa: E402
 class FintaRichiesta:
     """Quello che serve a queste rotte: header, query string e indirizzo."""
 
-    def __init__(self, headers=None, query=None, base_url="https://api.esempio.test/"):
+    def __init__(self, headers=None, query=None, base_url="https://api.esempio.test/", cookies=None):
         self.headers = headers or {}
         self.query_params = query or {}
         self.base_url = base_url
+        self.cookies = cookies or {}
 
 
 def _farmacia(token="wf_vecchia"):

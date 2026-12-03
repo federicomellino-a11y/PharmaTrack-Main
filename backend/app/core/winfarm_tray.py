@@ -10,6 +10,8 @@ Winfarm e li manda a /api/integrations/winfarm/parse, dove vivono le regole.
 """
 from datetime import datetime, timezone
 
+from app.core.winfarm_lettore import FUNZIONI_LETTURA
+
 # Versione del programma che il server considera corrente. Finisce dentro lo
 # script scaricato: quando si alza, i PC in farmacia la leggono al giro
 # successivo e si aggiornano da soli. Vive qui e solo qui.
@@ -202,96 +204,7 @@ function Chiedi-Config {
 
 # --- Lettura di Winfarm -----------------------------------------------------
 
-function Leggi-Vendita {
-    <#
-      Restituisce l'elenco dei testi della finestra di vendita. Fra le finestre
-      Winfarm si sceglie quella con la vendita aperta: le altre sono pannelli e
-      i loro testi confonderebbero il riconoscimento.
-    #>
-    $radice = [System.Windows.Automation.AutomationElement]::RootElement
-    $migliori = @()
-    foreach ($proc in (Get-Process | Where-Object {
-                $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -match 'win\s*farm' })) {
-        $condizione = New-Object System.Windows.Automation.PropertyCondition(
-            [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $proc.Id)
-        $finestra = $radice.FindFirst([System.Windows.Automation.TreeScope]::Children, $condizione)
-        if (-not $finestra) { continue }
-        $testi = New-Object System.Collections.Generic.List[string]
-        try {
-            $nodi = $finestra.FindAll([System.Windows.Automation.TreeScope]::Descendants,
-                [System.Windows.Automation.Condition]::TrueCondition)
-            foreach ($nodo in $nodi) {
-                try { if ($nodo.Current.Name) { $testi.Add($nodo.Current.Name) } } catch { }
-            }
-        } catch { }
-        $rettangolo = $null
-        try { $rettangolo = $finestra.Current.BoundingRectangle } catch { }
-        $migliori += [pscustomobject]@{
-            Testi = $testi
-            Rettangolo = $rettangolo
-            Vendita = ($testi -contains 'Vendita Aperta')
-        }
-    }
-    if (-not $migliori) { return $null }
-    $scelta = $migliori | Sort-Object -Property @{ Expression = { $_.Vendita }; Descending = $true },
-                                            @{ Expression = { $_.Testi.Count }; Descending = $true } |
-        Select-Object -First 1
-    $script:rettangoloVendita = $scelta.Rettangolo
-    return $scelta.Testi
-}
-
-function Attendi-WinRT($operazione, [Type]$tipo) {
-    $metodo = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
-        $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and
-        $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
-    $compito = $metodo.MakeGenericMethod($tipo).Invoke($null, @($operazione))
-    if (-not $compito.Wait(8000)) { throw 'Lettura dello schermo troppo lenta' }
-    return $compito.Result
-}
-
-function Leggi-Parole {
-    <#
-      I nomi dei prodotti stanno in una griglia che Winfarm disegna da se' e
-      che Windows non sa leggere come testo. Qui si fotografa la finestra della
-      vendita e la si fa leggere al riconoscimento del testo di Windows 10/11
-      (gia' nel sistema, niente da installare). Al server vanno le parole con
-      la loro posizione: e' lui a capire quali sono i prodotti.
-      Se qualcosa non va non si blocca niente: la scheda si apre senza prodotti.
-    #>
-    $parole = New-Object System.Collections.Generic.List[object]
-    try {
-        $r = $script:rettangoloVendita
-        if (-not $r -or $r.Width -lt 200 -or $r.Height -lt 200) { return $parole }
-        Add-Type -AssemblyName System.Runtime.WindowsRuntime
-        $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
-        $null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Foundation, ContentType = WindowsRuntime]
-        $null = [Windows.Graphics.Imaging.SoftwareBitmap, Windows.Foundation, ContentType = WindowsRuntime]
-        $motore = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
-        if (-not $motore) { Scrivi-Log 'Prodotti non letti: riconoscimento del testo non disponibile'; return $parole }
-        $immagine = New-Object System.Drawing.Bitmap ([int]$r.Width), ([int]$r.Height)
-        $grafica = [System.Drawing.Graphics]::FromImage($immagine)
-        $grafica.CopyFromScreen([int]$r.Left, [int]$r.Top, 0, 0, $immagine.Size)
-        $grafica.Dispose()
-        $memoria = New-Object System.IO.MemoryStream
-        $immagine.Save($memoria, [System.Drawing.Imaging.ImageFormat]::Bmp)
-        $immagine.Dispose()
-        $memoria.Position = 0
-        $flusso = [System.IO.WindowsRuntimeStreamExtensions]::AsRandomAccessStream($memoria)
-        $decodifica = Attendi-WinRT ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($flusso)) ([Windows.Graphics.Imaging.BitmapDecoder])
-        $bitmap = Attendi-WinRT ($decodifica.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
-        $esito = Attendi-WinRT ($motore.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
-        foreach ($riga in $esito.Lines) {
-            foreach ($parola in $riga.Words) {
-                $b = $parola.BoundingRect
-                $parole.Add(@{ t = $parola.Text; x = [int]$b.X; y = [int]$b.Y; w = [int]$b.Width; h = [int]$b.Height })
-            }
-        }
-        Scrivi-Log ('Parole lette dallo schermo: ' + $parole.Count)
-    } catch {
-        Scrivi-Log ('Prodotti non letti: ' + $_.Exception.Message)
-    }
-    return $parole
-}
+@@FUNZIONI_LETTURA@@
 
 # --- Chiamate al server -----------------------------------------------------
 
@@ -631,6 +544,7 @@ def render_tray_script(base_url: str, token: str, pharmacy_name: str, api_url: s
         .replace("@@PHARMACY@@", (pharmacy_name or "Farmacia").replace("\r", " ").replace("\n", " "))
         .replace("@@GENERATED@@", datetime.now(timezone.utc).strftime("%d/%m/%Y %H:%M UTC"))
         .replace("@@VERSION@@", str(VERSIONE_PULSANTE))
+        .replace("@@FUNZIONI_LETTURA@@", FUNZIONI_LETTURA)
     )
 
 

@@ -294,8 +294,9 @@ export default function IntegrationsPage() {
             {/* L'eseguibile: dichiarato per quello che e' oggi. */}
             <div className="border-t pt-3" data-testid="eseguibile-in-prova">
               <p className="text-[11px] text-muted-foreground">
-                <b className="text-foreground">Versione .exe (v10) in prova:</b> legge la vendita da sola, senza PowerShell,
-                ma non è ancora confermata in farmacia. La v10 corregge gli errori 405 e il menu che non rispondeva.
+                <b className="text-foreground">Versione .exe (v11) in prova:</b> legge la vendita dallo schermo come lo script,
+                senza selezionare niente, ma non è ancora confermata in farmacia. La v11 corregge gli errori 405, il menu
+                che non rispondeva e la lettura delle righe.
                 Se vuoi provarla, <button type="button" onClick={scaricaEseguibile} disabled={downloadingApp}
                   className="underline underline-offset-2 hover:text-foreground disabled:opacity-60"
                   data-testid="scarica-eseguibile">

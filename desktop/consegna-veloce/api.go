@@ -49,6 +49,7 @@ type venditaLetta struct {
 	Utilizzabile   bool                   `json:"utilizzabile"`
 	IndirizzoManca bool                   `json:"indirizzo_da_chiedere"`
 	Intestazione   map[string]interface{} `json:"intestazione"`
+	ProdottiTesto  string                 `json:"prodotti_testo"`
 }
 
 func testo(mappa map[string]interface{}, chiave string) string {
@@ -61,12 +62,50 @@ func testo(mappa map[string]interface{}, chiave string) string {
 	return ""
 }
 
+// scaricaDaAPI prende un file dal server (per esempio il lettore dello schermo).
+func scaricaDaAPI(percorso string) (int, []byte, error) {
+	url := cfg.API() + percorso
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return 0, nil, err
+	}
+	req.Header.Set("X-Bridge-Token", cfg.Token)
+	req.Header.Set("User-Agent", fmt.Sprintf("PharmaTrack-ConsegnaVeloce/%d", versione))
+	risposta, err := client.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer risposta.Body.Close()
+	dati, err := io.ReadAll(io.LimitReader(risposta.Body, 4<<20))
+	return risposta.StatusCode, dati, err
+}
+
+// leggiVenditaDaiControlli manda quello che il lettore ha visto sullo schermo:
+// i testi che Windows espone all'accessibilita' e le parole riconosciute nella
+// fotografia della finestra. E' la stessa chiamata che fa lo script .ps1.
+func leggiVenditaDaiControlli(controlli []string, parole []map[string]interface{}) (*venditaLetta, int, string) {
+	corpo := map[string]interface{}{"controlli": controlli}
+	if len(parole) > 0 {
+		corpo["parole"] = parole
+	}
+	stato, dati, err := chiamata("POST", "/api/integrations/winfarm/parse", corpo)
+	if err != nil {
+		return nil, 0, "PharmaTrack non risponde: " + err.Error()
+	}
+	return esitoParse(stato, dati)
+}
+
 // leggiVendita manda il testo copiato da Winfarm e riceve i campi riconosciuti.
 func leggiVendita(testoVendita string) (*venditaLetta, int, string) {
 	stato, dati, err := chiamata("POST", "/api/integrations/winfarm/parse", map[string]string{"testo": testoVendita})
 	if err != nil {
 		return nil, 0, "PharmaTrack non risponde: " + err.Error()
 	}
+	return esitoParse(stato, dati)
+}
+
+// esitoParse traduce la risposta di /parse in campi, stato e motivo leggibile.
+func esitoParse(stato int, dati []byte) (*venditaLetta, int, string) {
 	if stato == 401 {
 		return nil, stato, "Questo PC non è più collegato: la chiave è stata revocata. Scarica di nuovo il programma da Integrazioni."
 	}
