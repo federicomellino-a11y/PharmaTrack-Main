@@ -22,6 +22,7 @@ from app.core.notifications import (
     create_notification_internal,
 )
 from app.core.winfarm_tray import VERSIONE_PULSANTE, con_bom, render_tray_script
+from app.core.winfarm_lettore import script_lettore
 from app.core.winfarm_parse import estrai_vendita, estrai_vendita_da_controlli, prodotti_da_parole, testo_prodotti
 
 logger = logging.getLogger(__name__)
@@ -377,6 +378,28 @@ async def winfarm_tray_download(request: Request):
         content=con_bom(script),
         media_type="application/octet-stream",
         headers={"Content-Disposition": 'attachment; filename="pharmatrack-consegna-veloce.ps1"'},
+    )
+
+
+@router.get("/integrations/winfarm/lettore")
+async def winfarm_lettore(request: Request):
+    """Il lettore dello schermo, quello che fa girare l'eseguibile.
+
+    In Go non ci sono l'accessibilita' di Windows ne' il riconoscimento del
+    testo, quindi l'eseguibile non riscrive quella logica: scarica questo
+    script (le stesse funzioni che stanno dentro il .ps1 completo) e lo esegue.
+    Una correzione al riconoscimento arriva cosi' a tutti i PC senza
+    reinstallare niente.
+    """
+    if (request.headers.get("X-Bridge-Token") or "").strip():
+        await _bridge_pharmacy(request)
+    else:
+        user = await get_current_user(request)
+        _blocca_se_integrazioni_chiuse(user)
+    return Response(
+        content=con_bom(script_lettore()),
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": 'attachment; filename="pharmatrack-lettore.ps1"'},
     )
 
 

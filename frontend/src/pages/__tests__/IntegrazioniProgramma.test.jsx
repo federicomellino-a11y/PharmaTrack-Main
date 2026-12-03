@@ -56,7 +56,8 @@ describe('Integrazioni: quale programma scaricare', () => {
     render(<IntegrationsPage />);
     const blocco = screen.getByTestId('eseguibile-in-prova');
     expect(blocco.textContent).toContain('in prova');
-    expect(blocco.textContent).toContain('v10');
+    expect(blocco.textContent).toContain('v11');
+    expect(blocco.textContent).toContain('dallo schermo');
     expect(screen.getByTestId('scarica-eseguibile')).toBeTruthy();
   });
 

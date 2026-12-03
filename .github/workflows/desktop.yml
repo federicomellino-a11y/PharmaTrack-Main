@@ -48,6 +48,35 @@ jobs:
           if (Test-Path $rapporto) { Get-Content $rapporto } else { Write-Error 'nessun rapporto: il programma non e uscito'; exit 1 }
           if ($processo.ExitCode -ne 0) { Write-Error "self-test fallito (codice $($processo.ExitCode))"; exit 1 }
           if (-not (Select-String -Path $rapporto -Pattern '^ok$' -Quiet)) { Write-Error 'rapporto senza ok'; exit 1 }
+      - name: Sintassi degli script PowerShell (lettore e pulsante magico)
+        shell: pwsh
+        run: |
+          # I due script che girano sul PC della farmacia: il lettore che usa
+          # l'eseguibile e il .ps1 completo. Sono generati da Python, quindi
+          # nessuno li guarda mai a mano: qui il parser di PowerShell li legge
+          # davvero e si ferma al primo errore.
+          python -c "import sys; sys.path.insert(0, 'backend'); from app.core.winfarm_lettore import script_lettore; from app.core.winfarm_tray import render_tray_script; open('lettore.ps1', 'w', encoding='utf-8').write(script_lettore()); open('tray.ps1', 'w', encoding='utf-8').write(render_tray_script('https://esempio.test', 'wf_token', 'Farmacia Prova', api_url='https://api.esempio.test'))"
+          $guasti = 0
+          foreach ($file in 'lettore.ps1', 'tray.ps1') {
+            $errori = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file), [ref]$null, [ref]$errori)
+            if ($errori -and $errori.Count -gt 0) {
+              foreach ($e in $errori) { Write-Host "::error file=$file,line=$($e.Extent.StartLineNumber)::$($e.Message)" }
+              $guasti++
+            } else {
+              Write-Host "$file : sintassi ok"
+            }
+          }
+          if ($guasti -gt 0) { exit 1 }
+          # Il lettore deve contenere le funzioni di lettura, non solo essere
+          # sintatticamente valido.
+          foreach ($funzione in 'Leggi-Vendita', 'Leggi-Parole') {
+            if (-not (Select-String -Path lettore.ps1 -Pattern "function $funzione" -Quiet)) {
+              Write-Error "lettore.ps1 senza $funzione"
+              exit 1
+            }
+          }
+
       - name: L'eseguibile scaricato è quello compilato adesso?
         shell: bash
         run: |

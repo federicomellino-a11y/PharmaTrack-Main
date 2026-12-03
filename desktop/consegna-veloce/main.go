@@ -30,7 +30,7 @@ import (
 	"unsafe"
 )
 
-const versione = 10
+const versione = 11
 
 //go:embed assets/icona.ico
 var risorsaIcona embed.FS
@@ -236,6 +236,30 @@ func eseguiComando(comando uintptr) {
 
 // --- la vendita ---
 
+// prendiVenditaDalloSchermo fa leggere la finestra al lettore PowerShell e
+// manda al server quello che ha visto. Torna (nil, 0, motivo) se la lettura non
+// e' riuscita: chi chiama decide se ripiegare sulla selezione.
+func prendiVenditaDalloSchermo() (*venditaLetta, int, string) {
+	lettoSchermo, err := leggiSchermo()
+	if err != nil {
+		return nil, 0, "Lettura dello schermo non riuscita: " + err.Error()
+	}
+	if !lettoSchermo.OK {
+		motivo := lettoSchermo.Motivo
+		if motivo == "" {
+			motivo = "Winfarm non trovato: apri la schermata di vendita e riprova."
+		}
+		return nil, 0, motivo
+	}
+	scriviLog("vendita: letti %d controlli e %d parole dallo schermo",
+		len(lettoSchermo.Controlli), len(lettoSchermo.Parole))
+	letto, stato, motivo := leggiVenditaDaiControlli(lettoSchermo.Controlli, lettoSchermo.Parole)
+	if letto != nil && letto.ProdottiTesto != "" {
+		scriviLog("vendita: prodotti %q", letto.ProdottiTesto)
+	}
+	return letto, stato, motivo
+}
+
 func prendiVendita() {
 	// Una lettura per volta: se il tasto e' stato premuto due volte, o se il
 	// menu e il tasto arrivano insieme, la seconda non fa niente.
@@ -254,27 +278,34 @@ func prendiVendita() {
 		avvisoVisibile("Consegna veloce", "Manca la configurazione: riscarica il programma da Integrazioni.")
 		return
 	}
-	scriviLog("vendita: copio la selezione (finestra %d)", finestra)
 	notifica("Consegna veloce", "Leggo la vendita…", false)
-	copiaSelezione()
-	time.Sleep(450 * time.Millisecond)
-	testoVendita := leggiAppunti()
-	scriviLog("vendita: appunti %d caratteri", len(testoVendita))
-	if len(strings.TrimSpace(testoVendita)) < 8 {
-		scriviLog("vendita: appunti vuoti")
-		avvisoVisibile("Nessuna vendita selezionata", "In Winfarm seleziona le righe della vendita e riprova.")
-		return
+	// Si legge lo schermo, come lo script .ps1: in Winfarm non si possono
+	// selezionare le righe, quindi Ctrl+C non porta niente (3/12).
+	letto, stato, motivo := prendiVenditaDalloSchermo()
+	if letto == nil {
+		scriviLog("vendita: lettura dallo schermo non riuscita (%s), provo con la selezione", motivo)
+		// Ripiego: la vecchia strada, per i gestionali che lasciano selezionare.
+		copiaSelezione()
+		time.Sleep(450 * time.Millisecond)
+		testoVendita := leggiAppunti()
+		scriviLog("vendita: appunti %d caratteri", len(testoVendita))
+		if len(strings.TrimSpace(testoVendita)) < 8 {
+			scriviLog("vendita: appunti vuoti")
+			avvisoVisibile("Winfarm non trovato",
+				"Apri Winfarm sulla schermata di vendita e riprova.\n\n"+motivo)
+			return
+		}
+		letto, stato, motivo = leggiVendita(testoVendita)
 	}
-	letto, stato, motivo := leggiVendita(testoVendita)
 	if motivo != "" {
 		scriviLog("parse %d: %s", stato, motivo)
 		avvisoVisibile("Consegna veloce", motivo)
 		return
 	}
-	if !letto.Utilizzabile {
+	if letto == nil || !letto.Utilizzabile {
 		scriviLog("parse: vendita non riconosciuta")
 		avvisoVisibile("Vendita non riconosciuta",
-			"Non ho letto cliente e totale. Seleziona la vendita intera, dalla riga del cliente al totale.")
+			"Non ho letto cliente e totale. Apri Winfarm sulla vendita, con il cliente selezionato, e riprova.")
 		return
 	}
 	cliente := testo(letto.Campi, "cliente")
@@ -297,7 +328,7 @@ func prendiVendita() {
 		avvisoVisibile("Piano Professional scaduto", "Le integrazioni sono chiuse: riattiva il piano per usarle.")
 	case 422:
 		scriviLog("consegna: cliente da inserire")
-		apriModulo(cliente, letto.Campi)
+		apriModulo(cliente, letto.Campi, letto.ProdottiTesto)
 		avvisoVisibile("Serve l'indirizzo", "Ho aperto il modulo: scegli il cliente o aggiungilo con l'indirizzo.")
 	default:
 		dettaglio := testo(risposta, "detail")
@@ -306,13 +337,16 @@ func prendiVendita() {
 	}
 }
 
-func apriModulo(cliente string, campi map[string]interface{}) {
+func apriModulo(cliente string, campi map[string]interface{}, prodotti string) {
 	url := strings.TrimRight(configurazione.BaseURL, "/") + "/quick?customer_name=" + urlEscape(cliente)
 	if importo := testo(campi, "importo"); importo != "" {
 		url += "&amount=" + urlEscape(strings.ReplaceAll(importo, ",", "."))
 	}
 	if cf := testo(campi, "codice_fiscale"); cf != "" {
 		url += "&fiscal_code=" + urlEscape(cf)
+	}
+	if prodotti != "" {
+		url += "&prodotti=" + urlEscape(prodotti)
 	}
 	apriUrl(url)
 }
@@ -497,6 +531,9 @@ func avviaBattito() {
 		time.Sleep(8 * time.Second)
 		for {
 			controllaAggiornamento(false)
+			// Il lettore dello schermo vive sul server: si riscarica da solo,
+			// cosi' una correzione al riconoscimento arriva senza reinstallare.
+			_ = assicuraLettore()
 			time.Sleep(intervalloBattito)
 		}
 	}()
