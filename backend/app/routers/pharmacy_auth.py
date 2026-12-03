@@ -130,7 +130,14 @@ async def login(request: Request, data: PharmacyLogin, response: Response):
 
 @router.get("/auth/me")
 async def get_me(user: dict = Depends(get_current_user)):
-    return {k: v for k, v in user.items() if k != "password_hash"}
+    """Il profilo dell'utente collegato, senza i segreti.
+
+    password_hash e bridge_token restano sul server: la chiave del PC serve solo
+    al programma sul PC e la pagina Integrazioni ne mostra un'anteprima da
+    /integrations/winfarm/status. Non c'e' motivo di mandarla al browser a ogni
+    apertura di pagina.
+    """
+    return {k: v for k, v in user.items() if k not in ("password_hash", "bridge_token")}
 
 @router.post("/auth/logout")
 async def logout(request: Request, response: Response):
@@ -179,7 +186,9 @@ async def forgot_password(request: Request, data: ForgotPasswordRequest):
 
     email_sent = await send_transactional_email(user["email"], "Recupero password PharmaTrack", text_body, html_body)
     if not email_sent:
-        logger.info("SMTP non configurato – reset URL: %s", reset_url)
+        # Il link contiene il token di reset: e' una credenziale, non finisce
+        # nel registro. Se l'email non parte, si dice solo questo.
+        logger.warning("Email di recupero password non inviata per %s: SMTP non configurato", user["user_id"])
 
     return {"message": "Se l'email esiste, riceverai le istruzioni"}
 

@@ -216,44 +216,76 @@ export default function IntegrationsPage() {
 
         <Card data-testid="pulsante-magico-card">
           <CardContent className="p-4 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                  <Monitor className="w-4 h-4" />
-                </div>
-                <div>
-                  <p className="font-semibold text-sm">Consegna veloce Winfarm</p>
-                  <p className="text-xs text-muted-foreground">Programma per il PC del banco, Windows 10 o 11. Niente da installare prima.</p>
-                </div>
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                <Monitor className="w-4 h-4" />
               </div>
-              <Button size="sm" className="gap-2" onClick={scaricaScript} disabled={downloadingScript} data-testid="scarica-pulsante-magico">
-                {downloadingScript ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-                Scarica
-              </Button>
+              <div>
+                <p className="font-semibold text-sm">Consegna veloce Winfarm</p>
+                <p className="text-xs text-muted-foreground">
+                  Due modi per installarla sul PC del banco (Windows 10 o 11): fanno la stessa cosa, scegli quello che ti
+                  torna comodo. Serve una volta sola.
+                </p>
+              </div>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2" data-testid="pulsante-magico-istruzioni">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground mb-2">Si prepara una volta</p>
-                <ol className="space-y-1.5 text-sm list-decimal pl-4 marker:text-muted-foreground">
-                  <li>Scarica il file <b>pharmatrack-consegna-veloce.ps1</b>: la chiave di questo PC è già dentro.</li>
-                  <li>Tasto destro sul file → <b>Esegui con PowerShell</b>. Su Windows 11 prima “Mostra altre opzioni”.</li>
+            {/* Le due strade, alla pari: ognuna con il suo pulsante e i suoi passi. */}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-lg border p-3 space-y-2" data-testid="opzione-script">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold">Script <span className="text-muted-foreground font-normal">(.ps1)</span></p>
+                  <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Opzione 1</span>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Niente da installare: PowerShell è già dentro Windows. Un file e basta.
+                </p>
+                <Button size="sm" className="w-full gap-2" onClick={scaricaScript} disabled={downloadingScript}
+                  data-testid="scarica-pulsante-magico">
+                  {downloadingScript ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                  Scarica lo script
+                </Button>
+                <ol className="space-y-1 text-xs list-decimal pl-4 marker:text-muted-foreground" data-testid="passi-script">
+                  <li>Scarica <b>pharmatrack-consegna-veloce.ps1</b>: la chiave del PC è già dentro.</li>
+                  <li>Tasto destro sul file → <b>Esegui con PowerShell</b> (su Windows 11 prima “Mostra altre opzioni”).</li>
                   <li>Se Windows chiede conferma: <b>Ulteriori informazioni → Esegui comunque</b>.</li>
-                  <li>Vicino all’orologio compare la croce verde. Tasto destro → <b>Avvio automatico con Windows</b>.</li>
+                  <li>Compare la croce verde vicino all’orologio.</li>
                 </ol>
               </div>
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground mb-2">Si usa così</p>
-                <ol className="space-y-1.5 text-sm list-decimal pl-4 marker:text-muted-foreground">
-                  <li>In Winfarm tieni aperta la vendita: <b>non serve selezionare niente</b>, il programma legge la finestra.</li>
-                  <li>Premi <kbd className="px-1 rounded bg-secondary text-[11px] font-mono">Ctrl+Shift+C</kbd> (o doppio clic sulla croce).</li>
-                  <li>Compare l’avviso “Consegna creata”: in PharmaTrack resta da mettere pagamento e indirizzo.</li>
-                  <li>Se il cliente non è in anagrafica, il programma apre la scheda per aggiungerlo con l’indirizzo.</li>
+
+              <div className="rounded-lg border p-3 space-y-2" data-testid="opzione-exe">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold">Programma <span className="text-muted-foreground font-normal">(.exe)</span></p>
+                  <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Opzione 2</span>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Un programma normale: doppio clic e parte. Versione 13, legge lo schermo come lo script.
+                </p>
+                <Button size="sm" variant="outline" className="w-full gap-2" onClick={scaricaEseguibile} disabled={downloadingApp}
+                  data-testid="scarica-eseguibile">
+                  {downloadingApp ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                  Scarica lo zip
+                </Button>
+                <ol className="space-y-1 text-xs list-decimal pl-4 marker:text-muted-foreground" data-testid="passi-exe">
+                  <li>Scarica lo zip e <b>aprilo in una cartella vera</b> (es. <span className="font-mono">C:\PharmaTrack</span>), non dal temporaneo di WinRAR.</li>
+                  <li>Doppio clic su <b>consegna-veloce.exe</b>.</li>
+                  <li>Se Windows avvisa: <b>Ulteriori informazioni → Esegui comunque</b>.</li>
+                  <li>Compare la croce verde vicino all’orologio.</li>
                 </ol>
               </div>
             </div>
 
-            <div className="rounded-lg bg-secondary/50 p-3 text-xs space-y-1" data-testid="comando-powershell">
+            <div className="rounded-lg bg-secondary/50 p-3 space-y-2" data-testid="pulsante-magico-istruzioni">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Poi, uguale per tutti e due</p>
+              <ol className="space-y-1 text-sm list-decimal pl-4 marker:text-muted-foreground">
+                <li>Tasto destro sulla croce verde → <b>Avvio automatico con Windows</b>: così riparte da solo.</li>
+                <li>In Winfarm tieni aperta la vendita: <b>non serve selezionare niente</b>, il programma legge la finestra.</li>
+                <li>Premi <kbd className="px-1 rounded bg-secondary text-[11px] font-mono">Ctrl+Shift+C</kbd> (o doppio clic sulla croce).</li>
+                <li>Se in Winfarm c’è un cliente selezionato la consegna nasce già compilata; se non c’è, si apre la scheda con
+                  importo e prodotti e scegli tu il cliente. Pagamento e conferma restano a te.</li>
+              </ol>
+            </div>
+
+            <div className="rounded-lg border p-3 text-xs space-y-1" data-testid="comando-powershell">
               <p className="font-medium">Se il tasto destro non mostra “Esegui con PowerShell”</p>
               <p className="text-muted-foreground">Apri PowerShell nella cartella Download e incolla:</p>
               <code className="block font-mono text-[11px] break-all text-foreground">
@@ -265,7 +297,8 @@ export default function IntegrationsPage() {
               <li>Cliente non in anagrafica: lo aggiungi dalla scheda, con l’indirizzo.</li>
               <li>La stessa vendita non entra due volte: lo scontrino viene riconosciuto.</li>
               <li>Per cambiare tasto: tasto destro sulla croce → Cambia tasto.</li>
-              <li>Il programma si aggiorna da solo, senza reinstallare niente.</li>
+              <li>Si aggiorna da solo, senza reinstallare niente.</li>
+              <li>Se una vendita non viene riconosciuta: tasto destro sulla croce → <b>Apri l’ultima lettura dello schermo</b>.</li>
             </ul>
 
             {/* La chiave del PC: si vede tagliata e si puo' revocare. */}
@@ -287,23 +320,7 @@ export default function IntegrationsPage() {
               </div>
               <p className="text-[11px] text-muted-foreground">
                 Rigenerandola, il programma su quel PC smette di funzionare finché non lo scarichi di nuovo.
-                Serve quando il computer cambia o quando il file è finito dove non doveva.
-              </p>
-            </div>
-
-            {/* L'eseguibile: dichiarato per quello che e' oggi. */}
-            <div className="border-t pt-3" data-testid="eseguibile-in-prova">
-              <p className="text-[11px] text-muted-foreground">
-                <b className="text-foreground">Versione .exe (v13) in prova:</b> legge la vendita dallo schermo come lo script,
-                senza selezionare niente, e la legge anche quando in Winfarm non c'è un cliente selezionato: importo e
-                prodotti arrivano lo stesso e il cliente lo scegli nella scheda. Il menu ha "Apri l'ultima lettura dello
-                schermo" per l'assistenza.
-                Se vuoi provarla, <button type="button" onClick={scaricaEseguibile} disabled={downloadingApp}
-                  className="underline underline-offset-2 hover:text-foreground disabled:opacity-60"
-                  data-testid="scarica-eseguibile">
-                  {downloadingApp ? 'scarico…' : 'scarica lo zip con l’eseguibile'}
-                </button>
-                {' '}e apri lo zip. Se non funziona, resta sullo script qui sopra: fa la stessa cosa.
+                Serve quando il computer cambia o quando il file è finito dove non doveva. Vale per tutti e due i modi.
               </p>
             </div>
           </CardContent>
