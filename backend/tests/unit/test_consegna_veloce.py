@@ -25,11 +25,12 @@ from app.routers import integrations  # noqa: E402
 
 
 class FintaRichiesta:
-    """Quello che serve a queste rotte: header e query string."""
+    """Quello che serve a queste rotte: header, query string e indirizzo."""
 
-    def __init__(self, headers=None, query=None):
+    def __init__(self, headers=None, query=None, base_url="https://api.esempio.test/"):
         self.headers = headers or {}
         self.query_params = query or {}
+        self.base_url = base_url
 
 
 def _farmacia(token="wf_vecchia"):
@@ -125,6 +126,10 @@ async def test_lo_zip_arriva_gia_configurato_con_chiave_e_indirizzo(eseguibile, 
         configurazione = json.loads(archivio.read("consegna-veloce.json"))
     assert configurazione["bridge_token"] == "wf_buona"
     assert configurazione["base_url"] == "https://esempio.test"
+    # api_url e' l'indirizzo del server: i POST vanno li', non al sito. Senza
+    # questa voce l'eseguibile scriveva a Vercel e riceveva 405 (3/12).
+    assert configurazione["api_url"].startswith("http")
+    assert "vercel.app" not in configurazione["api_url"]
     assert configurazione["farmacia"] == "Farmacia Rossi"
     # la stessa versione che il battito dichiara come ultima
     assert configurazione["versione"] == integrations.VERSIONE_PULSANTE

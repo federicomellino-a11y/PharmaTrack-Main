@@ -24,12 +24,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
 )
 
-const versione = 9
+const versione = 10
 
 //go:embed assets/icona.ico
 var risorsaIcona embed.FS
@@ -57,6 +58,12 @@ var (
 	statoAvvio     bool
 	fileLog        *os.File
 	tastoScelto    int
+	// venditaInCorso: il tasto globale, se lo si tiene premuto, arriva piu'
+	// volte (senza MOD_NOREPEAT Windows lo ripete). Il log del 3/12 mostra 35
+	// "copio la selezione" nello stesso secondo e 30 parse falliti: una lettura
+	// per volta, e non piu' di una ogni due secondi.
+	venditaInCorso atomic.Bool
+	ultimaLettura  atomic.Int64
 )
 
 // combinazioni provate in ordine: la prima che Windows concede resta quella.
@@ -142,7 +149,9 @@ func registraTasto(preferito string) bool {
 		if !ok {
 			continue
 		}
-		esito, _, _ := procRegisterHotKey.Call(finestra, 1, uintptr(modificatori), uintptr(codice))
+		// 0x4000 = MOD_NOREPEAT: tenendo premuto il tasto Windows non ripete il
+		// messaggio a raffica.
+		esito, _, _ := procRegisterHotKey.Call(finestra, 1, uintptr(modificatori|0x4000), uintptr(codice))
 		if esito != 0 {
 			tastoCorrente = combinazione
 			registrato = true
@@ -186,15 +195,61 @@ func mostraMenu() {
 	var posizione point
 	procGetCursorPos.Call(uintptr(unsafe.Pointer(&posizione)))
 	procSetForegroundWindow.Call(finestra)
+	// TPM_RETURNCMD: la scelta torna qui e NON arriva come WM_COMMAND. Prima
+	// veniva solo scritta nel registro ("menu: chiuso con scelta 5") e la voce
+	// scelta non faceva niente.
 	scelto, _, _ := procTrackPopupMenu.Call(menu, tpmLeftAlign|tpmRightButton|tpmReturnCmd,
 		uintptr(posizione.X), uintptr(posizione.Y), 0, finestra, 0)
 	procPostMessage.Call(finestra, wmNull, 0, 0)
 	scriviLog("menu: chiuso con scelta %d", scelto)
+	if scelto != 0 {
+		eseguiComando(scelto)
+	}
+}
+
+// eseguiComando e' l'unico posto dove una voce di menu fa qualcosa: la stessa
+// funzione serve sia al menu dell'icona sia a un eventuale WM_COMMAND.
+func eseguiComando(comando uintptr) {
+	scriviLog("menu: comando %d", comando)
+	switch comando {
+	case idPrendi:
+		go prendiVendita()
+	case idModulo:
+		apriUrl(strings.TrimRight(configurazione.BaseURL, "/") + "/quick")
+	case idTasto:
+		cambiaTasto()
+	case idAvvio:
+		statoAvvio = impostaAvvioAutomatico(!statoAvvio)
+		notifica("Avvio automatico", mappaAvvio(statoAvvio), false)
+	case idAggiorna:
+		go controllaAggiornamento(true)
+	case idLog:
+		if !apriPercorso(percorsoLog()) {
+			apriCartella(percorsoLog())
+			avvisoVisibile("Registro",
+				"Non riesco ad aprire il file del registro.\n\nIl registro di Consegna veloce e' qui:\n"+percorsoLog())
+		}
+	case idEsci:
+		procDestroyWindow.Call(finestra)
+	}
 }
 
 // --- la vendita ---
 
 func prendiVendita() {
+	// Una lettura per volta: se il tasto e' stato premuto due volte, o se il
+	// menu e il tasto arrivano insieme, la seconda non fa niente.
+	if !venditaInCorso.CompareAndSwap(false, true) {
+		scriviLog("vendita: lettura gia' in corso, ignoro")
+		return
+	}
+	defer venditaInCorso.Store(false)
+	adesso := time.Now().UnixMilli()
+	if precedente := ultimaLettura.Load(); precedente != 0 && adesso-precedente < 2000 {
+		scriviLog("vendita: troppo presto (%d ms), ignoro", adesso-precedente)
+		return
+	}
+	ultimaLettura.Store(adesso)
 	if configurazione == nil {
 		avvisoVisibile("Consegna veloce", "Manca la configurazione: riscarica il programma da Integrazioni.")
 		return
@@ -339,29 +394,7 @@ func finestraMessaggi(hwnd, messaggio, wparam, lparam uintptr) uintptr {
 		}
 		return 0
 	case wmCommand:
-		comando := wparam & 0xffff
-		scriviLog("menu: comando %d", comando)
-		switch comando {
-		case idPrendi:
-			go prendiVendita()
-		case idModulo:
-			apriUrl(strings.TrimRight(configurazione.BaseURL, "/") + "/quick")
-		case idTasto:
-			cambiaTasto()
-		case idAvvio:
-			statoAvvio = impostaAvvioAutomatico(!statoAvvio)
-			notifica("Avvio automatico", mappaAvvio(statoAvvio), false)
-		case idAggiorna:
-			go controllaAggiornamento(true)
-		case idLog:
-			if !apriPercorso(percorsoLog()) {
-				apriCartella(percorsoLog())
-				avvisoVisibile("Registro",
-					"Non riesco ad aprire il file del registro.\n\nIl registro di Consegna veloce e' qui:\n"+percorsoLog())
-			}
-		case idEsci:
-			procDestroyWindow.Call(hwnd)
-		}
+		eseguiComando(wparam & 0xffff)
 		return 0
 	case wmDestroy:
 		procPostQuitMessage.Call(0)
@@ -562,6 +595,13 @@ func main() {
 	cfg = caricata
 	statoAvvio = avvioAutomaticoAttivo()
 	scriviLog("farmacia %s su %s", configurazione.Farmacia, configurazione.BaseURL)
+	// L'indirizzo delle chiamate va scritto: quando il 3/12 l'eseguibile ha
+	// risposto "battito 405" per mezz'ora, il registro non diceva a quale
+	// indirizzo stesse parlando.
+	scriviLog("server: %s", configurazione.API())
+	if configurazione.APIURL == "" {
+		scriviLog("attenzione: configurazione senza api_url, uso l'indirizzo del sito (puo' rispondere 405)")
+	}
 	if percorso, erroreExec := os.Executable(); erroreExec == nil {
 		scriviLog("eseguibile: %s", percorso)
 	}

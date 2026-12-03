@@ -409,6 +409,11 @@ async def winfarm_app_download(request: Request):
     token = await _assicura_token(user)
     configurazione = {
         "base_url": _indirizzo_pubblico(request),
+        # api_url: il programma deve mandare i POST al server, non al sito.
+        # Senza questa riga l'eseguibile scriveva a Vercel e riceveva 405
+        # ("battito 405", "parse 405" nel log del 3/12): lo script .ps1 lo
+        # riceveva gia' come parametro, l'exe no.
+        "api_url": _api_pubblico(request),
         "bridge_token": token,
         "farmacia": user.get("pharmacy_name") or user.get("name") or "",
         "versione": VERSIONE_PULSANTE,

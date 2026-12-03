@@ -17,10 +17,26 @@ const nomeApp = "consegna-veloce"
 // smette di valere e il programma lo dice invece di restare muto.
 type Configurazione struct {
 	BaseURL  string `json:"base_url"`
+	// APIURL e' l'indirizzo del server (Render), che NON e' quello del sito
+	// (Vercel). I POST vanno qui: il sito risponde 405, come il log del 3/12
+	// ha mostrato ("battito 405", "parse 405"). Se manca - configurazione
+	// vecchia - si ricade su BaseURL.
+	APIURL   string `json:"api_url,omitempty"`
 	Token    string `json:"bridge_token"`
 	Tasto    string `json:"tasto,omitempty"`
 	Farmacia string `json:"farmacia,omitempty"`
 	Versione int    `json:"versione,omitempty"`
+}
+
+// API restituisce l'indirizzo a cui parlare davvero.
+func (c *Configurazione) API() string {
+	if c == nil {
+		return ""
+	}
+	if strings.TrimSpace(c.APIURL) != "" {
+		return strings.TrimRight(strings.TrimSpace(c.APIURL), "/")
+	}
+	return strings.TrimRight(strings.TrimSpace(c.BaseURL), "/")
 }
 
 func cartellaDati() string {
@@ -44,6 +60,7 @@ func decodifica(dati []byte) (*Configurazione, error) {
 		return nil, err
 	}
 	cfg.BaseURL = strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
+	cfg.APIURL = strings.TrimRight(strings.TrimSpace(cfg.APIURL), "/")
 	cfg.Token = strings.TrimSpace(cfg.Token)
 	return &cfg, nil
 }
