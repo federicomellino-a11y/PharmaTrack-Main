@@ -178,7 +178,7 @@ export const Layout = ({ children, title }) => {
   };
 
   return (
-    <div className="min-h-screen bg-background flex gradient-mesh">
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-background flex gradient-mesh">
       <CommandPalette />
       {/* Mobile overlay */}
       {sidebarOpen && (
@@ -188,7 +188,7 @@ export const Layout = ({ children, title }) => {
 
       {/* Sidebar */}
       <aside className={`
-        fixed lg:static inset-y-0 left-0 z-50
+        fixed lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto inset-y-0 left-0 z-50
         ${compatta ? 'w-72 lg:w-[76px]' : 'w-72'}
         bg-sidebar border-r border-border flex flex-col
         transform transition-[transform,width] duration-300 ease-out
@@ -474,7 +474,7 @@ export const Layout = ({ children, title }) => {
         </header>
 
         {/* Content */}
-        <main className="flex-1 p-4 sm:p-5 overflow-auto main-content-with-nav page-enter">
+        <main className="flex-1 p-4 sm:p-5 lg:p-4 overflow-auto main-content-with-nav page-enter">
           {children}
         </main>
 
