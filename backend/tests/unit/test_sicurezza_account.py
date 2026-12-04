@@ -144,13 +144,28 @@ def test_la_chiave_del_pc_non_esce_dalla_rotta_che_la_mostra():
 
 # --- 6. cancellazione dell'account ------------------------------------------
 
-def test_cancellare_l_account_porta_via_anche_i_dati_dei_fattorini():
-    """GDPR art. 17: con la farmacia se ne vanno posizioni GPS e consegne cancellate."""
+def test_cancellare_l_account_porta_via_i_dati_operativi():
+    """I dati di lavoro se ne vanno subito con la farmacia."""
     codice = _sorgente("app/core/security.py")
     blocco = codice[codice.index("async def delete_pharmacy_account_data"):]
     blocco = blocco[:blocco.index("async def ", 10)] if "async def " in blocco[10:] else blocco
     for collezione in ("drivers", "deliveries", "customers", "driver_sessions",
-                       "driver_positions", "deleted_deliveries", "user_sessions",
+                       "messages", "driver_shifts", "notifications", "user_sessions",
                        "email_verifications", "password_reset_tokens"):
-        assert f"db.{collezione}.delete_many" in blocco or f"db.{collezione}.delete_one" in blocco, collezione
+        assert f"db.{collezione}.delete_many" in blocco, collezione
     assert 'db.users.delete_one({"user_id": user_id})' in blocco
+
+
+def test_i_registri_di_assistenza_restano_marcati_e_con_scadenza():
+    """Chiesto da Federico il 4/12: i registri restano un po' per il super admin."""
+    codice = _sorgente("app/core/security.py")
+    blocco = codice[codice.index("async def delete_pharmacy_account_data"):]
+    blocco = blocco[:blocco.index("async def ", 10)] if "async def " in blocco[10:] else blocco
+    # non si cancellano: si marcano, con la data oltre la quale spariscono
+    for collezione in ("driver_positions", "deleted_deliveries", "audit_log"):
+        assert f"db.{collezione}.delete_many" not in blocco, collezione
+        assert f"db.{collezione}" in blocco, collezione
+    assert "conservato_fino_a" in blocco
+    assert "GIORNI_CONSERVAZIONE_ASSISTENZA" in codice
+    # e resta la traccia della chiusura, con cosa e' stato conservato
+    assert "db.account_cancellati.insert_one" in blocco

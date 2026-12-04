@@ -275,6 +275,19 @@ async def setup_indexes():
                             name="deleted_deliveries_idx", background=True)
     await safe_create_index(db.deleted_deliveries, [("pharmacy_id", pymongo.ASCENDING), ("deleted_at", pymongo.DESCENDING)],
                             name="deleted_deliveries_pharmacy_idx", background=True)
+    # Dopo la chiusura di un account le copie restano a disposizione del super
+    # amministratore per 90 giorni, poi scadono da sole (il campo lo scrive solo
+    # delete_pharmacy_account_data: le altre righe non hanno scadenza).
+    await safe_create_index(db.deleted_deliveries, [("conservato_fino_a", pymongo.ASCENDING)],
+                            expireAfterSeconds=0,
+                            name="deleted_deliveries_conservazione_ttl", background=True)
+    # Il registro delle farmacie chiuse vive due anni: e' la traccia che permette
+    # all'assistenza di sapere che quell'account e' esistito e cosa e' rimasto.
+    await safe_create_index(db.account_cancellati, [("registro_fino_a", pymongo.ASCENDING)],
+                            expireAfterSeconds=0,
+                            name="account_cancellati_ttl", background=True)
+    await safe_create_index(db.account_cancellati, [("cancellato_il", pymongo.DESCENDING)],
+                            name="account_cancellati_recent_idx", background=True)
 
     # ── Notifiche: indici e pulizia (le notifiche non devono crescere senza limite) ──
     await safe_create_index(db.notifications, [("created_at", pymongo.ASCENDING)], name="notifications_created_idx", background=True)

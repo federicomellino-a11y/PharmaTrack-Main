@@ -434,7 +434,12 @@ export default function SettingsPage() {
             <Card className="border-destructive/30">
               <CardHeader>
                 <CardTitle className="text-base text-destructive">Zona pericolosa</CardTitle>
-                <CardDescription>Cancella la farmacia e tutti i suoi dati.</CardDescription>
+                <CardDescription>
+                  Cancella la farmacia e i suoi dati: clienti, consegne, fattorini, foto e messaggi se ne vanno
+                  subito. Restano 90 giorni, visibili solo all'assistenza, il registro delle azioni, i percorsi dei
+                  fattorini e le copie delle consegne eliminate: servono a rispondere a una contestazione e poi si
+                  cancellano da soli.
+                </CardDescription>
               </CardHeader>
               <CardContent>
                 <Button type="button" variant="destructive" onClick={handleDeleteAccount} disabled={deletingAccount}>
