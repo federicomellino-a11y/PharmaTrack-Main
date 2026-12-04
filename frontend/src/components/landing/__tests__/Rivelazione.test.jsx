@@ -28,13 +28,13 @@ const mediaQuery = { matches: false };
 beforeEach(() => {
   osservatori = [];
   mediaQuery.matches = false;
-  global.IntersectionObserver = OsservatoreFinto;
+  globalThis.IntersectionObserver = OsservatoreFinto;
   window.matchMedia = vi.fn(() => mediaQuery);
 });
 
 afterEach(() => {
   cleanup();
-  delete global.IntersectionObserver;
+  delete globalThis.IntersectionObserver;
 });
 
 import { RevealSection, Parallasse, movimentoRidotto } from '../Rivelazione';
@@ -72,7 +72,7 @@ describe('rivelazione delle sezioni', () => {
   });
 
   it('senza IntersectionObserver la pagina si vede lo stesso', () => {
-    delete global.IntersectionObserver;
+    delete globalThis.IntersectionObserver;
     const { container } = render(<RevealSection>x</RevealSection>);
     expect(container.firstChild.dataset.inVista).toBe('si');
   });
