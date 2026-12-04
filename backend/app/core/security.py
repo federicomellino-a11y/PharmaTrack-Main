@@ -1,6 +1,6 @@
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 from fastapi import HTTPException, Request, Response
 
@@ -101,24 +101,66 @@ async def _elimina_foto_farmacia(user_id: str):
     await db.photo_files.delete_many({"pharmacy_id": user_id})
 
 
-async def delete_pharmacy_account_data(user_id: str):
-    """Elimina la farmacia e tutto cio' che le appartiene (GDPR, art. 17)."""
+# Quanto restano a disposizione del super amministratore i registri che servono
+# a ricostruire un caso, dopo che la farmacia ha chiuso l'account (Federico,
+# 4/12: "meglio che restano per un po' a disposizione del superadmin"). Passato
+# questo tempo se ne vanno da soli con gli indici di scadenza.
+GIORNI_CONSERVAZIONE_ASSISTENZA = 90
+
+
+async def delete_pharmacy_account_data(user_id: str, email: str | None = None,
+                                       nome: str | None = None) -> dict:
+    """Chiude la farmacia: via i dati operativi, restano i registri per l'assistenza.
+
+    Va via subito tutto quello che serve al lavoro quotidiano: clienti, consegne,
+    fattorini, foto, messaggi, turni, sessioni, notifiche.
+
+    Restano, per 90 giorni e visibili solo al super amministratore, le tre cose
+    che servono a rispondere a "cosa e' successo": il registro azioni, i percorsi
+    dei fattorini e le copie delle consegne eliminate. Prima di cancellare si
+    scrive in account_cancellati cosa e' stato conservato e fino a quando, cosi'
+    l'assistenza sa che quella farmacia esisteva e dove guardare.
+    """
+    adesso = datetime.now(timezone.utc)
+    fino_a = adesso + timedelta(days=GIORNI_CONSERVAZIONE_ASSISTENZA)
     driver_ids = await db.drivers.distinct("driver_id", {"pharmacy_id": user_id})
+    filtro_posizioni = {"$or": [{"pharmacy_id": user_id}, {"driver_id": {"$in": driver_ids}}]}
+
+    # Quanto c'e' da conservare, contato prima di toccare qualsiasi cosa.
+    conservati = {
+        "posizioni": await db.driver_positions.count_documents(filtro_posizioni),
+        "consegne_eliminate": await db.deleted_deliveries.count_documents({"pharmacy_id": user_id}),
+        "azioni": await db.audit_log.count_documents({"pharmacy_id": user_id}),
+    }
+    for collezione, filtro in ((db.driver_positions, filtro_posizioni),
+                               (db.deleted_deliveries, {"pharmacy_id": user_id}),
+                               (db.audit_log, {"pharmacy_id": user_id})):
+        await collezione.update_many(filtro, {"$set": {
+            "account_cancellato": True,
+            "conservato_il": adesso,
+            "conservato_fino_a": fino_a,
+        }})
+
+    await db.account_cancellati.insert_one({
+        "pharmacy_id": user_id,
+        "email": email,
+        "nome": nome,
+        "cancellato_il": adesso,
+        "cancellato_il_iso": adesso.isoformat(),
+        "conservato_fino_a": fino_a,
+        # Il registro della cancellazione vive piu' a lungo dei dati che descrive.
+        "registro_fino_a": adesso + timedelta(days=730),
+        "conservati": conservati,
+    })
+
     await _elimina_foto_farmacia(user_id)
     await db.notifications.delete_many({"$or": [{"user_id": user_id}, {"user_id": {"$in": driver_ids}}]})
     await db.messages.delete_many({"pharmacy_id": user_id})
     await db.chat_threads.delete_many({"pharmacy_id": user_id})
     await db.driver_shifts.delete_many({"pharmacy_id": user_id})
-    await db.audit_log.delete_many({"pharmacy_id": user_id})
     await db.password_reset_tokens.delete_many({"user_id": user_id})
     await db.email_verifications.delete_many({"user_id": user_id})
     await db.driver_sessions.delete_many({"driver_id": {"$in": driver_ids}})
-    # Posizioni GPS dei fattorini e copie delle consegne cancellate: sono dati
-    # personali della farmacia, con l'account se ne vanno anche loro (il
-    # controllo del 4/12 le aveva trovate ancora in giro).
-    await db.driver_positions.delete_many({"$or": [
-        {"pharmacy_id": user_id}, {"driver_id": {"$in": driver_ids}}]})
-    await db.deleted_deliveries.delete_many({"pharmacy_id": user_id})
     await db.push_subscriptions.delete_many({"$or": [{"user_id": user_id, "user_type": "pharmacy"}, {"user_id": {"$in": driver_ids}, "user_type": "driver"}]})
     await db.drivers.delete_many({"pharmacy_id": user_id})
     await db.deliveries.delete_many({"pharmacy_id": user_id})
@@ -130,11 +172,8 @@ async def delete_pharmacy_account_data(user_id: str):
     await db.users.delete_one({"user_id": user_id})
     from app.core.websocket import richiudi_canali_revocati
     await richiudi_canali_revocati("pharmacy", user_id)
-    for driver_id in driver_ids:
-        await richiudi_canali_revocati("driver", driver_id)
+    return conservati
 
-
-# ============ AUTH HELPERS ============
 
 async def get_current_user(request: Request) -> dict:
     session_token = request.cookies.get("session_token")

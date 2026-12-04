@@ -45,6 +45,8 @@ export const chiavi = {
   adminFattorini: ['admin', 'fattorini'],
   adminPercorso: (driverId, giorno) => ['admin', 'percorso', driverId, giorno ?? 'oggi'],
   adminConsegneEliminate: (filtri) => ['admin', 'eliminate', filtri ?? {}],
+  adminAccountCancellati: ['admin', 'account-cancellati'],
+  adminAccountCancellato: (pharmacyId) => ['admin', 'account-cancellato', pharmacyId],
   consegneFattorino: ['driver-deliveries'],
   turnoFattorino: ['driver-shift'],
   messaggiFattorino: ['driver-messages'],
@@ -89,6 +91,8 @@ export const letture = {
   adminPercorso: (driverId, giorno) => () => get(
     `/admin/drivers/${driverId}/route${giorno ? `?giorno=${giorno}` : ''}`,
   ),
+  adminAccountCancellati: () => get('/admin/account-cancellati'),
+  adminAccountCancellato: (pharmacyId) => () => get(`/admin/account-cancellati/${pharmacyId}`),
   adminConsegneEliminate: (filtri = {}) => () => get(`/admin/deleted-deliveries?${new URLSearchParams(
     Object.entries(filtri).filter(([, v]) => v !== '' && v !== null && v !== undefined),
   ).toString()}`),

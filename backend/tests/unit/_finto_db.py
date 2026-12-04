@@ -114,6 +114,14 @@ class FintaCollezione:
                 return _Esito(1)
         return _Esito(0)
 
+    async def update_many(self, filtro, modifica):
+        toccati = 0
+        for d in self.docs:
+            if corrisponde(d, filtro):
+                d.update(modifica.get("$set", {}))
+                toccati += 1
+        return _Esito(toccati)
+
 
 class FintoDb:
     def __init__(self):

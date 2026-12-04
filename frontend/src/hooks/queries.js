@@ -146,6 +146,17 @@ export const useAdminPercorsoQuery = (driverId, giorno, options = {}) =>
     ...options,
   });
 
+export const useAdminAccountCancellatiQuery = (options = {}) =>
+  useQuery({ queryKey: chiavi.adminAccountCancellati, queryFn: letture.adminAccountCancellati, ...options });
+
+export const useAdminAccountCancellatoQuery = (pharmacyId, options = {}) =>
+  useQuery({
+    queryKey: chiavi.adminAccountCancellato(pharmacyId),
+    queryFn: letture.adminAccountCancellato(pharmacyId),
+    enabled: Boolean(pharmacyId),
+    ...options,
+  });
+
 export const useAdminConsegneEliminateQuery = (filtri = {}, options = {}) =>
   useQuery({
     queryKey: chiavi.adminConsegneEliminate(filtri),

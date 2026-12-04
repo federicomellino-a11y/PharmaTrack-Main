@@ -541,8 +541,13 @@ async def delete_account(response: Response, user: dict = Depends(get_current_us
     await send_transactional_email(
         user["email"],
         "Conferma eliminazione account PharmaTrack",
-        f"Ciao {user.get('name') or 'utente'},\n\nabbiamo preso in carico la richiesta di eliminazione del tuo account PharmaTrack.\nTutti i dati collegati alla farmacia sono stati rimossi.",
+        f"Ciao {user.get('name') or 'utente'},\n\n"
+        "abbiamo preso in carico la richiesta di eliminazione del tuo account PharmaTrack.\n"
+        "Clienti, consegne, fattorini, foto e messaggi della farmacia sono stati rimossi.\n"
+        f"Per 90 giorni restano a disposizione dell'assistenza, e solo sua, il registro delle azioni, "
+        f"i percorsi dei fattorini e le copie delle consegne eliminate: servono a rispondere a una "
+        f"contestazione e poi vengono cancellati automaticamente.",
     )
-    await delete_pharmacy_account_data(user["user_id"])
+    await delete_pharmacy_account_data(user["user_id"], user.get("email"), user.get("name"))
     clear_cookie_variants(response, "session_token")
     return {"message": "Account eliminato"}

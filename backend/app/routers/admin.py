@@ -656,6 +656,7 @@ async def admin_delete_user(user_id: str, admin: dict = Depends(get_current_admi
         "Account PharmaTrack eliminato",
         f"Ciao {user.get('name') or 'utente'},\n\nil tuo account PharmaTrack è stato eliminato da un amministratore.\nSe pensi sia stato un errore, contatta il supporto.",
     )
-    await delete_pharmacy_account_data(user_id)
+    utente = await db.users.find_one({"user_id": user_id}, {"_id": 0, "email": 1, "name": 1}) or {}
+    await delete_pharmacy_account_data(user_id, utente.get("email"), utente.get("name"))
     return {"message": "Utente eliminato"}
 

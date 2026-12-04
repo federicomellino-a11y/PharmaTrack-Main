@@ -16,6 +16,7 @@ import RegistroAzioni from '../../components/admin/RegistroAzioni'
 import ErroriClient from '../../components/admin/ErroriClient'
 import PercorsiFattorini from '../../components/admin/PercorsiFattorini'
 import ConsegneEliminate from '../../components/admin/ConsegneEliminate'
+import AccountCancellati from '../../components/admin/AccountCancellati'
 import { toast } from 'sonner'
 import { ensureArray, ensureObject } from '@/lib/collections'
 import {
@@ -436,6 +437,7 @@ export default function AdminDashboardPage() {
           <TabsContent value="assistenza" className="space-y-6">
             <ConsegneEliminate />
             <PercorsiFattorini />
+            <AccountCancellati />
           </TabsContent>
         </Tabs>
       </main>

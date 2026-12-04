@@ -272,3 +272,82 @@ async def admin_restore_delivery(delivery_id: str, admin: dict = Depends(get_cur
     )
     logger.info("consegna %s ripristinata dall'assistenza", delivery_id)
     return {"delivery_id": delivery_id, "restored": True, "restored_at": adesso}
+
+
+# ============ ASSISTENZA: ACCOUNT CHIUSI ============
+# Quando una farmacia chiude l'account i dati operativi se ne vanno subito, ma
+# i registri che servono a ricostruire un caso restano 90 giorni a disposizione
+# del super amministratore (Federico, 4/12). Qui si vede cosa e' rimasto di
+# ciascuna farmacia chiusa: le consegne eliminate e i percorsi dei fattorini.
+
+@router.get("/admin/account-cancellati")
+async def admin_account_cancellati(admin: dict = Depends(get_current_admin)):
+    """Le farmacie che hanno chiuso l'account, con cosa e' rimasto da leggere."""
+    righe = await db.account_cancellati.find({}, {"_id": 0}).sort("cancellato_il", -1).to_list(200)
+    adesso = datetime.now(timezone.utc)
+    elementi = []
+    for riga in righe:
+        fino_a = riga.get("conservato_fino_a")
+        if isinstance(fino_a, str):
+            try:
+                fino_a = datetime.fromisoformat(fino_a)
+            except ValueError:
+                fino_a = None
+        giorni = max(0, (fino_a - adesso).days) if fino_a else 0
+        elementi.append({
+            "pharmacy_id": riga.get("pharmacy_id"),
+            "email": riga.get("email"),
+            "nome": riga.get("nome"),
+            "cancellato_il": riga.get("cancellato_il_iso") or str(riga.get("cancellato_il") or ""),
+            "conservati": riga.get("conservati") or {},
+            "giorni_rimasti": giorni,
+        })
+    return {"items": elementi, "total": len(elementi)}
+
+
+@router.get("/admin/account-cancellati/{pharmacy_id}")
+async def admin_account_cancellato(pharmacy_id: str, admin: dict = Depends(get_current_admin)):
+    """Cosa resta di una farmacia chiusa: consegne eliminate e percorsi."""
+    registro = await db.account_cancellati.find_one({"pharmacy_id": pharmacy_id}, {"_id": 0})
+    if not registro:
+        raise HTTPException(status_code=404, detail="Nessun account chiuso con questo identificativo")
+
+    consegne = await db.deleted_deliveries.find(
+        {"pharmacy_id": pharmacy_id},
+        {"_id": 0, "delivery_id": 1, "deleted_at": 1, "deleted_by_email": 1,
+         "restored_at": 1, "conservato_fino_a": 1,
+         "delivery.customer_name": 1, "delivery.amount": 1, "delivery.status": 1,
+         "delivery.address": 1},
+    ).sort("deleted_at", -1).to_list(200)
+
+    # I percorsi si raggruppano per fattorino: i fattorini non esistono piu',
+    # quindi si mostra l'identificativo e il periodo, non il nome.
+    punti = await db.driver_positions.find(
+        {"$or": [{"pharmacy_id": pharmacy_id}]},
+        {"_id": 0, "driver_id": 1, "lat": 1, "lng": 1, "rilevato_il_iso": 1, "conservato_fino_a": 1},
+    ).sort("rilevato_il_iso", 1).to_list(5000)
+    per_fattorino: dict = {}
+    for punto in punti:
+        per_fattorino.setdefault(punto.get("driver_id") or "sconosciuto", []).append(punto)
+    percorsi = []
+    for driver_id, elenco in per_fattorino.items():
+        giorni = {}
+        for punto in elenco:
+            giorno = (punto.get("rilevato_il_iso") or "")[:10]
+            giorni.setdefault(giorno, []).append(punto)
+        for giorno, punti_giorno in giorni.items():
+            percorsi.append({
+                "driver_id": driver_id,
+                "giorno": giorno,
+                "punti": len(punti_giorno),
+                "km": _distanza_km(punti_giorno),
+                "primo": punti_giorno[0].get("rilevato_il_iso"),
+                "ultimo": punti_giorno[-1].get("rilevato_il_iso"),
+            })
+    percorsi.sort(key=lambda p: (p["giorno"], p["driver_id"]), reverse=True)
+
+    return {
+        "registro": registro,
+        "consegne_eliminate": [{**c, "delivery": c.get("delivery") or {}} for c in consegne],
+        "percorsi": percorsi[:200],
+    }
