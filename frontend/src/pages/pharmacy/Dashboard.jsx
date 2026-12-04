@@ -98,12 +98,12 @@ export default function PharmacyDashboard() {
 
   return (
     <Layout title="Dashboard">
-      <div className="space-y-5 animate-fade-in-up" data-testid="pharmacy-dashboard">
+      <div className="space-y-5 lg:space-y-2.5 animate-fade-in-up" data-testid="pharmacy-dashboard">
 
         {/* Intestazione: chi sei, che giorno e', e il gesto che si fa di piu' */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <h1 className="text-2xl font-bold tracking-tight">Ciao {user?.name?.split(' ')[0] || ''}</h1>
+            <h1 className="text-2xl lg:text-xl font-bold tracking-tight">Ciao {user?.name?.split(' ')[0] || ''}</h1>
             <p className="text-sm text-muted-foreground">
               {new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })}
               {' · '}{stats?.deliveries?.today || 0} consegne oggi
@@ -140,7 +140,7 @@ export default function PharmacyDashboard() {
         )}
 
         {/* Indicatori della giornata */}
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="kpi-home">
           {kpis.map((kpi, i) => (
             <Link
               key={kpi.label}
@@ -149,12 +149,12 @@ export default function PharmacyDashboard() {
               data-testid={`kpi-${kpi.label.toLowerCase().replace(/\s+/g, '-')}`}
             >
               <Card className={`stat-modern card-interactive animate-slide-up stagger-${i}`}>
-                <CardContent className="p-4">
-                  <div className="mb-2 flex items-start justify-between">
+                <CardContent className="p-4 lg:p-3">
+                  <div className="mb-2 lg:mb-1 flex items-start justify-between">
                     <p className="text-xs font-medium text-muted-foreground">{kpi.label}</p>
                     {kpi.alert && <AlertCircle className="h-3.5 w-3.5 text-amber-500" />}
                   </div>
-                  <p className="text-3xl font-black tracking-tight">{kpi.value}</p>
+                  <p className="text-3xl lg:text-2xl font-black tracking-tight">{kpi.value}</p>
                   <p className="mt-1 text-xs text-muted-foreground">{kpi.sub}</p>
                   <div className={`mt-3 h-8 w-8 rounded-lg ${kpi.bg} flex items-center justify-center`}>
                     <kpi.icon className={`w-4 h-4 ${kpi.color}`} />
@@ -165,92 +165,92 @@ export default function PharmacyDashboard() {
           ))}
         </div>
 
-        {/* Le cinque cose da guardare, prima di tutto il resto */}
-        <DaGestireOra voci={vociDaGestire} totale={totaleDaGestire(vociDaGestire)} />
-
-        {/* Consegne in corso e fattorini: il lavoro di adesso */}
-        <div className="grid gap-4 xl:grid-cols-3">
-          <div className="xl:col-span-2">
-            <ConsegneInCorso
-              consegne={consegne}
-              statusLabels={statusLabels}
-              formatCurrency={formatCurrency}
-              onNuova={openNewDelivery}
-            />
-          </div>
+        {/* Il lavoro di adesso: da gestire, consegne in corso, fattorini.
+            Sul PC stanno affiancati (si legge con un colpo d'occhio, senza
+            scorrere); sul telefono restano uno sotto l'altro. */}
+        <div className="grid gap-3 xl:grid-cols-3" data-testid="lavoro-di-adesso">
+          <DaGestireOra voci={vociDaGestire} totale={totaleDaGestire(vociDaGestire)} />
+          <ConsegneInCorso
+            consegne={consegne}
+            statusLabels={statusLabels}
+            formatCurrency={formatCurrency}
+            onNuova={openNewDelivery}
+          />
           <RiepilogoFattorini fattorini={ensureArray(drivers)} consegne={consegne} />
         </div>
 
-        {/* Cassa e mese: il numero che serve alla sera */}
-        {cassaInHome && (
-          <>
-            <Card className="card-exclusive" data-testid="cassa-oggi">
-              <CardContent className="p-4">
-                <div className="mb-3 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <Wallet className="h-4 w-4 text-primary" />
-                    <p className="text-sm font-semibold">Cassa di oggi</p>
+        {/* Cassa, mese e andamento: tre cose che si guardano insieme, quindi
+            stanno insieme. Sul PC il grafico prende due colonne. */}
+        <div className="grid gap-3 xl:grid-cols-3" data-testid="cassa-e-andamento">
+          {cassaInHome && (
+            <div className="space-y-3">
+              <Card className="card-exclusive" data-testid="cassa-oggi">
+                <CardContent className="p-4 lg:p-3">
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <Wallet className="h-4 w-4 text-primary" />
+                      <p className="text-sm font-semibold">Cassa di oggi</p>
+                    </div>
+                    <Link to="/shifts" className="text-xs text-primary hover:underline">Turni e Cassa</Link>
                   </div>
-                  <Link to="/shifts" className="text-xs text-primary hover:underline">Turni e Cassa</Link>
-                </div>
-                <div className="grid grid-cols-3 gap-3">
-                  <div>
-                    <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Totale</p>
-                    <p className="text-2xl font-black tabular-nums">€ {(stats?.today_money?.total || 0).toFixed(2).replace('.', ',')}</p>
-                    <p className="text-xs text-muted-foreground">{stats?.today_money?.count || 0} consegne incassate</p>
+                  <div className="grid grid-cols-3 gap-3">
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Totale</p>
+                      <p className="text-2xl font-black tabular-nums">€ {(stats?.today_money?.total || 0).toFixed(2).replace('.', ',')}</p>
+                      <p className="text-xs text-muted-foreground">{stats?.today_money?.count || 0} consegne incassate</p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Contanti</p>
+                      <p className="text-lg font-bold tabular-nums">€ {(stats?.today_money?.cash || 0).toFixed(2).replace('.', ',')}</p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wide text-muted-foreground">POS</p>
+                      <p className="text-lg font-bold tabular-nums">€ {(stats?.today_money?.pos || 0).toFixed(2).replace('.', ',')}</p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Contanti</p>
-                    <p className="text-lg font-bold tabular-nums">€ {(stats?.today_money?.cash || 0).toFixed(2).replace('.', ',')}</p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] uppercase tracking-wide text-muted-foreground">POS</p>
-                    <p className="text-lg font-bold tabular-nums">€ {(stats?.today_money?.pos || 0).toFixed(2).replace('.', ',')}</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-            <MeseInCorso mese={stats?.month} />
-          </>
-        )}
-
-        {/* Andamento della settimana, in fondo: si guarda, non si gestisce */}
-        <Card className="card-exclusive">
-          <div className="flex items-center gap-2 px-4 pt-4">
-            <TrendingUp className="h-4 w-4 text-primary" />
-            <h2 className="text-sm font-semibold">Andamento settimana</h2>
-          </div>
-          <div className="px-2 pb-2">
-            <div className="h-52 md:h-60">
-              {hasWeeklyActivity ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={weeklyChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="gComp" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="hsl(221,83%,53%)" stopOpacity={0.32} />
-                        <stop offset="95%" stopColor="hsl(221,83%,53%)" stopOpacity={0.04} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                    <XAxis dataKey="day" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
-                    <YAxis allowDecimals={false} stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
-                    <Tooltip
-                      contentStyle={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: '8px', fontSize: '12px' }}
-                      labelStyle={{ fontWeight: 600 }}
-                    />
-                    <Area type="monotone" dataKey="completed" stroke="hsl(221,83%,53%)" strokeWidth={3} fill="url(#gComp)" name="Completate" />
-                  </AreaChart>
-                </ResponsiveContainer>
-              ) : (
-                <div className="flex h-full flex-col items-center justify-center px-6 text-center text-muted-foreground">
-                  <TrendingUp className="mb-3 h-8 w-8 opacity-40" />
-                  <p className="text-sm font-medium">Nessuna consegna completata questa settimana</p>
-                  <p className="mt-1 text-xs">Il grafico apparira appena ci saranno consegne.</p>
-                </div>
-              )}
+                </CardContent>
+              </Card>
+              <MeseInCorso mese={stats?.month} />
             </div>
-          </div>
-        </Card>
+          )}
+
+          <Card className={`card-exclusive flex flex-col ${cassaInHome ? 'xl:col-span-2' : 'xl:col-span-3'}`}>
+            <div className="flex items-center gap-2 px-4 pt-4">
+              <TrendingUp className="h-4 w-4 text-primary" />
+              <h2 className="text-sm font-semibold">Andamento settimana</h2>
+            </div>
+            <div className="px-2 pb-2 flex-1">
+              <div className="h-52 md:h-60 xl:h-full xl:min-h-[150px]">
+                {hasWeeklyActivity ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={weeklyChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="gComp" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="hsl(221,83%,53%)" stopOpacity={0.32} />
+                          <stop offset="95%" stopColor="hsl(221,83%,53%)" stopOpacity={0.04} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                      <XAxis dataKey="day" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
+                      <YAxis allowDecimals={false} stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
+                      <Tooltip
+                        contentStyle={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: '8px', fontSize: '12px' }}
+                        labelStyle={{ fontWeight: 600 }}
+                      />
+                      <Area type="monotone" dataKey="completed" stroke="hsl(221,83%,53%)" strokeWidth={3} fill="url(#gComp)" name="Completate" />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="flex h-full flex-col items-center justify-center px-6 text-center text-muted-foreground">
+                    <TrendingUp className="mb-3 h-8 w-8 opacity-40" />
+                    <p className="text-sm font-medium">Nessuna consegna completata questa settimana</p>
+                    <p className="mt-1 text-xs">Il grafico apparira appena ci saranno consegne.</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </Card>
+        </div>
 
         {/* Totali di sempre, in coda */}
         <div className="grid grid-cols-3 gap-3" data-testid="totali-storici">
@@ -259,9 +259,9 @@ export default function PharmacyDashboard() {
             { label: 'Annullate', value: stats?.deliveries?.cancelled || 0, icon: AlertCircle, to: '/archive' },
             { label: 'Tot. consegne', value: stats?.deliveries?.total || 0, icon: Package, to: '/archive' },
           ].map(({ label, value, icon: Icon, to }) => (
-            <Link key={label} to={to} className="card-exclusive card-interactive block rounded-xl p-4 text-center">
+            <Link key={label} to={to} className="card-exclusive card-interactive block rounded-xl p-4 lg:p-2 text-center">
               <Icon className="mx-auto mb-1 h-4 w-4 text-muted-foreground" />
-              <p className="text-2xl font-black tabular-nums">{value}</p>
+              <p className="text-2xl lg:text-xl font-black tabular-nums">{value}</p>
               <p className="mt-1 text-xs text-muted-foreground">{label}</p>
             </Link>
           ))}
