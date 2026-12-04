@@ -113,6 +113,12 @@ async def delete_pharmacy_account_data(user_id: str):
     await db.password_reset_tokens.delete_many({"user_id": user_id})
     await db.email_verifications.delete_many({"user_id": user_id})
     await db.driver_sessions.delete_many({"driver_id": {"$in": driver_ids}})
+    # Posizioni GPS dei fattorini e copie delle consegne cancellate: sono dati
+    # personali della farmacia, con l'account se ne vanno anche loro (il
+    # controllo del 4/12 le aveva trovate ancora in giro).
+    await db.driver_positions.delete_many({"$or": [
+        {"pharmacy_id": user_id}, {"driver_id": {"$in": driver_ids}}]})
+    await db.deleted_deliveries.delete_many({"pharmacy_id": user_id})
     await db.push_subscriptions.delete_many({"$or": [{"user_id": user_id, "user_type": "pharmacy"}, {"user_id": {"$in": driver_ids}, "user_type": "driver"}]})
     await db.drivers.delete_many({"pharmacy_id": user_id})
     await db.deliveries.delete_many({"pharmacy_id": user_id})

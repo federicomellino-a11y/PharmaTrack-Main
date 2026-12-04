@@ -140,3 +140,17 @@ def test_la_chiave_del_pc_non_esce_dalla_rotta_che_la_mostra():
     blocco = blocco[:blocco.index("@router")]
     assert "bridge_token" in blocco
     assert "password_hash" in blocco
+
+
+# --- 6. cancellazione dell'account ------------------------------------------
+
+def test_cancellare_l_account_porta_via_anche_i_dati_dei_fattorini():
+    """GDPR art. 17: con la farmacia se ne vanno posizioni GPS e consegne cancellate."""
+    codice = _sorgente("app/core/security.py")
+    blocco = codice[codice.index("async def delete_pharmacy_account_data"):]
+    blocco = blocco[:blocco.index("async def ", 10)] if "async def " in blocco[10:] else blocco
+    for collezione in ("drivers", "deliveries", "customers", "driver_sessions",
+                       "driver_positions", "deleted_deliveries", "user_sessions",
+                       "email_verifications", "password_reset_tokens"):
+        assert f"db.{collezione}.delete_many" in blocco or f"db.{collezione}.delete_one" in blocco, collezione
+    assert 'db.users.delete_one({"user_id": user_id})' in blocco

@@ -2,6 +2,10 @@
 
 Fino all'11 novembre 2026 registrazione e login confrontavano l'email cosi'
 com'era scritta: Mario@farmacia.it e mario@farmacia.it diventavano due account.
+
+Dal 4 dicembre la registrazione non apre piu' la sessione: prima si conferma
+l'indirizzo cliccando il link dell'email. Questi test facevano entrambe le cose
+insieme, quindi ora confermano l'email come farebbe il link e poi entrano.
 """
 from __future__ import annotations
 
@@ -45,12 +49,21 @@ def test_normalizza_toglie_maiuscole_e_spazi():
     assert normalizza_email(None) == ""
 
 
+def _conferma(client, db):
+    """Clicca il link dell'email: prende il token e lo usa come farebbe la pagina."""
+    token = db.email_verifications.docs[0]["token"]
+    assert client.post("/api/auth/verify-email", json={"token": token}).status_code == 200
+
+
 def test_la_registrazione_salva_in_minuscolo(ambiente):
     client, db = ambiente
     risposta = client.post("/api/auth/register", json=DATI)
     assert risposta.status_code == 200, risposta.text
     assert db.users.docs[0]["email"] == "mario.rossi@farmacia.it"
-    assert db.user_sessions.docs[0]["user_agent"] is not None  # sessione aperta da _apri_sessione
+    # la registrazione non apre la sessione: si entra dopo aver confermato
+    assert db.user_sessions.docs == []
+    _conferma(client, db)
+    assert client.post("/api/auth/login", json={"email": DATI["email"], "password": DATI["password"]}).status_code == 200
 
 
 def test_la_stessa_email_con_altre_maiuscole_non_crea_un_doppione(ambiente):
@@ -62,8 +75,9 @@ def test_la_stessa_email_con_altre_maiuscole_non_crea_un_doppione(ambiente):
 
 
 def test_si_entra_scrivendo_l_email_con_maiuscole_diverse(ambiente):
-    client, _ = ambiente
+    client, db = ambiente
     client.post("/api/auth/register", json=DATI)
+    _conferma(client, db)
     login = client.post("/api/auth/login", json={"email": "MARIO.ROSSI@farmacia.IT", "password": DATI["password"]})
     assert login.status_code == 200, login.text
 
