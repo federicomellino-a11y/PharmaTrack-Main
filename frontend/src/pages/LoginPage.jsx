@@ -6,7 +6,9 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card';
-import { Eye, EyeOff, AlertCircle } from 'lucide-react';
+import { Eye, EyeOff, AlertCircle, Loader2 } from 'lucide-react';
+import axios from 'axios';
+import { API } from '@/lib/config';
 import { toast } from 'sonner';
 import { isGoogleConfigured, loadGoogleSignIn, setGoogleCredentialCallback, promptGoogleSignIn, currentOrigin, currentClientId } from '@/lib/googleAuth';
 
@@ -74,6 +76,8 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
+  const [emailDaConfermare, setEmailDaConfermare] = useState(null);
+  const [inviata, setInviata] = useState(false);
 
   useEffect(() => { if (user) navigate(paginaDiAvvio(user)); }, [user, navigate]);
 
@@ -92,8 +96,16 @@ export default function LoginPage() {
       navigate(paginaDiAvvio(entrato));
     } catch (err) {
       const msg = err.response?.data?.detail;
-      if (msg === 'Credenziali non valide') setErrors({ password: 'Email o password errati' });
-      else toast.error(msg || 'Errore di connessione');
+      // La password e' giusta ma l'indirizzo non e' confermato: non si entra e
+      // si offre di rimandare il link, invece di dire "credenziali errate".
+      if (msg && typeof msg === 'object' && msg.codice === 'email_da_verificare') {
+        setEmailDaConfermare(email);
+        toast.error(msg.messaggio || 'Conferma il tuo indirizzo email');
+      } else if (msg === 'Credenziali non valide') {
+        setErrors({ password: 'Email o password errati' });
+      } else {
+        toast.error(typeof msg === 'string' ? msg : 'Errore di connessione');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -230,6 +242,38 @@ export default function LoginPage() {
                 </div>
                 {errors.password && <p className="text-xs text-destructive flex items-center gap-1"><AlertCircle className="w-3 h-3" />{errors.password}</p>}
               </div>
+
+              {emailDaConfermare && (
+                <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs space-y-2" data-testid="email-da-confermare">
+                  <p className="font-medium text-foreground">Devi confermare {emailDaConfermare}</p>
+                  <p className="text-muted-foreground">
+                    Il link è nell'email che ti abbiamo mandato al momento della registrazione. Scade dopo 24 ore.
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="gap-2"
+                    disabled={submitting}
+                    onClick={async () => {
+                      setSubmitting(true);
+                      try {
+                        await axios.post(`${API}/auth/resend-verification`, { email: emailDaConfermare });
+                        setInviata(true);
+                        toast.success('Email rimandata');
+                      } catch {
+                        toast.error("Non riesco a rimandare l'email. Riprova tra poco.");
+                      } finally {
+                        setSubmitting(false);
+                      }
+                    }}
+                    data-testid="rimanda-verifica-login"
+                  >
+                    {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                    {inviata ? 'Rimandata' : 'Rimanda il link'}
+                  </Button>
+                </div>
+              )}
 
               <Button type="submit" className="w-full btn-primary h-12 text-base font-semibold" disabled={submitting}>
                 {submitting ? 'Accesso in corso...' : 'Accedi'}

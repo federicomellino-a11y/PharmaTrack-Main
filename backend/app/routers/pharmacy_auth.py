@@ -52,8 +52,9 @@ async def _send_verification_email(user_id: str, email: str, name: str) -> str:
     text_body = f"Ciao {name},\n\nVerifica la tua email su PharmaTrack:\n{verify_url}\n\nIl link scade tra 24 ore."
     sent = await send_transactional_email(email, "Verifica la tua email — PharmaTrack", text_body, html_body)
     if not sent:
-        logger.info("SMTP non configurato – verify URL: %s", verify_url)
-    return verify_url
+        # Il link contiene il token: nei log non ci va.
+        logger.warning("Email di verifica non inviata per %s: SMTP non configurato", user_id)
+    return bool(sent)
 
 
 @router.post("/auth/register")
@@ -76,6 +77,10 @@ async def register(request: Request, data: PharmacyRegister, response: Response)
         "picture": None,
         "is_active": True,
         "email_verified": False,
+        # Da questa registrazione in poi l'indirizzo va confermato prima di
+        # entrare. Gli account creati prima non hanno questo campo e non
+        # vengono bloccati: nessuna farmacia che lavora resta fuori.
+        "verifica_obbligatoria": True,
         "pharmacy_name": data.pharmacy_name,
         "pharmacy_address": data.pharmacy_address,
         "pharmacy_phone": data.pharmacy_phone,
@@ -90,14 +95,26 @@ async def register(request: Request, data: PharmacyRegister, response: Response)
         **nuovo_profilo_piano(),
     }
     await db.users.insert_one(new_user)
-    await _send_verification_email(user_id, email, data.name)
+    inviata = await _send_verification_email(user_id, email, data.name)
+    utente = {k: v for k, v in new_user.items() if k not in ["_id", "password_hash"]}
 
-    session_token = await _apri_sessione(request, user_id)
-    
-    response.set_cookie(key="session_token", value=session_token, httponly=True,
-                        secure=True, samesite="none", path="/", max_age=7*24*60*60)
-    
-    return {k: v for k, v in new_user.items() if k not in ["_id", "password_hash"]}
+    if not inviata:
+        # Senza email l'account resterebbe chiuso per sempre: si accetta subito
+        # e lo si scrive nel registro. Meglio un accesso in piu' che una
+        # registrazione morta quando l'invio email e' fuori uso.
+        logger.warning("Verifica email non inviata a %s: account attivato senza conferma", user_id)
+        await db.users.update_one({"user_id": user_id}, {"$set": {"email_verified": True}})
+        utente["email_verified"] = True
+        session_token = await _apri_sessione(request, user_id)
+        response.set_cookie(key="session_token", value=session_token, httponly=True,
+                            secure=True, samesite="none", path="/", max_age=7*24*60*60)
+        return {"utente": utente, "verifica_richiesta": False, "messaggio": "Account creato."}
+
+    # Niente sessione: prima si conferma l'indirizzo. La pagina di registrazione
+    # mostra "controlla la posta" e da li' si puo' chiedere di rimandare l'email.
+    return {"utente": utente, "verifica_richiesta": True,
+            "messaggio": f"Ti abbiamo mandato un'email a {email}: conferma l'indirizzo per entrare."}
+
 
 @router.post("/auth/login")
 @limiter.limit(LOGIN_RATE_LIMIT)
@@ -120,7 +137,15 @@ async def login(request: Request, data: PharmacyLogin, response: Response):
             logger.exception("ri-hash della password fallito per %s", user.get("user_id"))
     if user.get("is_active", True) is False:
         raise HTTPException(status_code=403, detail="Account disattivato")
-    
+    if user.get("verifica_obbligatoria") and not user.get("email_verified"):
+        # La password e' giusta ma l'indirizzo non e' confermato: la pagina di
+        # accesso mostra "conferma la tua email" e il pulsante per rimandarla.
+        raise HTTPException(status_code=403, detail={
+            "codice": "email_da_verificare",
+            "messaggio": "Conferma il tuo indirizzo email: ti abbiamo mandato un link. "
+                         "Se non lo trovi, puoi fartelo rimandare.",
+        })
+
     session_token = await _apri_sessione(request, user["user_id"])
     
     response.set_cookie(key="session_token", value=session_token, httponly=True,
@@ -232,7 +257,25 @@ async def verify_email(data: VerifyEmailRequest):
 
 @router.post("/auth/resend-verification")
 @limiter.limit(FORGOT_RATE_LIMIT)
-async def resend_verification(request: Request, user: dict = Depends(get_current_user)):
+async def resend_verification(request: Request):
+    """Rimanda il link di conferma.
+
+    Due modi: con la sessione (la scheda in dashboard, per chi e' gia' dentro) o
+    con l'indirizzo nel corpo, per chi non riesce a entrare proprio perche' non
+    ha ancora confermato. Nel secondo caso la risposta e' sempre la stessa, cosi'
+    non si scopre quali indirizzi sono registrati.
+    """
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    email = normalizza_email((body or {}).get("email") or "")
+    if email:
+        utente = await trova_per_email(db.users, email)
+        if utente and utente.get("verifica_obbligatoria") and not utente.get("email_verified"):
+            await _send_verification_email(utente["user_id"], utente["email"], utente.get("name") or "")
+        return {"message": "Se l'indirizzo è in attesa di conferma, ti abbiamo mandato l'email"}
+    user = await get_current_user(request)
     if user.get("email_verified"):
         return {"message": "Email già verificata"}
     await _send_verification_email(user["user_id"], user["email"], user.get("name") or "")
@@ -301,6 +344,8 @@ async def google_auth(request: Request, data: GoogleAuthRequest, response: Respo
             "password_hash": None,
             "picture": picture,
             "is_active": True,
+            # Google ha gia' confermato l'indirizzo: niente secondo giro.
+            "email_verified": True,
             "pharmacy_name": None,
             "pharmacy_address": None,
             "pharmacy_phone": None,
@@ -318,6 +363,11 @@ async def google_auth(request: Request, data: GoogleAuthRequest, response: Respo
         await db.users.insert_one(user)
     elif user.get("is_active", True) is False:
         raise HTTPException(status_code=403, detail="Account disattivato")
+
+    if user.get("verifica_obbligatoria") and not user.get("email_verified"):
+        # Entra con Google: l'indirizzo e' dimostrato da Google stesso.
+        await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"email_verified": True}})
+        user["email_verified"] = True
 
     session_token = await _apri_sessione(request, user["user_id"])
     response.set_cookie(key="session_token", value=session_token, httponly=True,
