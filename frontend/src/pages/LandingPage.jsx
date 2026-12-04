@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '../components/ui/button';
 import { MapPin, MessageSquare, BarChart3, Users, Package, Shield, ArrowRight, CheckCircle2, Truck, Download, HeartPulse, Route, TrendingUp, Bell, Smartphone } from 'lucide-react';
 import { usePWAInstall } from '@/hooks/usePWAInstall';
+import { RevealSection, Parallasse } from '../components/landing/Rivelazione';
 import { toast } from 'sonner';
 
 const PHOTOS = [
@@ -28,38 +29,6 @@ const STEPS = [
   { n: '02', title: 'Carica fattorini e clienti', desc: 'Crea le credenziali per ogni fattorino e l\'anagrafica clienti dal pannello.' },
   { n: '03', title: 'Inizia a consegnare', desc: 'Apri il primo ordine: il fattorino lo vede subito, tu segui tutto in tempo reale.' },
 ];
-
-function useIntersection(threshold = 0.15) {
-  const ref = useRef(null);
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const obs = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) { setVisible(true); obs.disconnect(); }
-    }, { threshold });
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, [threshold]);
-  return [ref, visible];
-}
-
-function RevealSection({ children, className = '', delay = 0 }) {
-  const [ref, visible] = useIntersection();
-  return (
-    <div
-      ref={ref}
-      className={className}
-      style={{
-        opacity: visible ? 1 : 0,
-        transform: visible ? 'translateY(0)' : 'translateY(32px)',
-        transition: `opacity 0.65s ease ${delay}ms, transform 0.65s ease ${delay}ms`,
-      }}
-    >
-      {children}
-    </div>
-  );
-}
 
 export default function LandingPage() {
   const { isInstallable, install } = usePWAInstall();
@@ -98,8 +67,10 @@ export default function LandingPage() {
 
       {/* ── Hero ── */}
       <section className="pt-32 pb-24 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
-        <div className="absolute top-20 left-1/3 w-[600px] h-[600px] bg-primary/7 rounded-full blur-[100px] pointer-events-none" />
-        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-blue-500/5 rounded-full blur-3xl pointer-events-none" />
+        <Parallasse velocita={0.08} className="absolute inset-0 pointer-events-none">
+          <div className="absolute top-20 left-1/3 w-[600px] h-[600px] bg-primary/7 rounded-full blur-[100px]" />
+          <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-blue-500/5 rounded-full blur-3xl" />
+        </Parallasse>
 
         <div className="max-w-6xl mx-auto grid lg:grid-cols-2 gap-14 items-center">
           <div className="animate-fade-in-up">
@@ -183,7 +154,7 @@ export default function LandingPage() {
 
       {/* ── Stats bar ── */}
       <section className="py-12 border-y border-border bg-secondary/20 px-4">
-        <div className="max-w-5xl mx-auto grid grid-cols-2 sm:grid-cols-4 gap-8 text-center">
+        <RevealSection className="max-w-5xl mx-auto grid grid-cols-2 sm:grid-cols-4 gap-8 text-center" direzione="scala">
           {[
             { icon: <TrendingUp className="w-5 h-5" />, v: 'Free', label: 'Per le farmacie italiane' },
             { icon: <Package className="w-5 h-5" />, v: 'Live', label: 'Tracciamento delle consegne' },
@@ -196,13 +167,13 @@ export default function LandingPage() {
               <p className="text-xs text-muted-foreground mt-1">{s.label}</p>
             </div>
           ))}
-        </div>
+        </RevealSection>
       </section>
 
       {/* ── Features ── */}
       <section className="py-28 px-4 sm:px-6 lg:px-8">
         <div className="max-w-6xl mx-auto">
-          <RevealSection className="text-center mb-16">
+          <RevealSection className="text-center mb-16" direzione="scala">
             <p className="text-sm font-semibold text-primary uppercase tracking-wider mb-3">Funzionalità</p>
             <h2
               className="text-3xl sm:text-4xl font-bold mb-4"
@@ -232,7 +203,7 @@ export default function LandingPage() {
       </section>
 
       {/* ── How it works ── */}
-      <section className="py-28 px-4 sm:px-6 lg:px-8 bg-secondary/20">
+      <section className="py-28 px-4 sm:px-6 lg:px-8 sezione-sfumata">
         <div className="max-w-5xl mx-auto">
           <RevealSection className="text-center mb-16">
             <p className="text-sm font-semibold text-primary uppercase tracking-wider mb-3">Come funziona</p>
@@ -314,12 +285,14 @@ export default function LandingPage() {
       </section>
 
       {/* ── CTA ── */}
-      <section className="py-28 px-4 sm:px-6 lg:px-8 bg-secondary/20">
+      <section className="py-28 px-4 sm:px-6 lg:px-8 sezione-sfumata">
         <RevealSection>
           <div className="max-w-3xl mx-auto text-center">
             <div className="p-14 sm:p-20 rounded-3xl glass border border-primary/20 relative overflow-hidden">
               <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-blue-500/5 pointer-events-none" />
-              <div className="absolute -top-24 -right-24 w-64 h-64 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
+              <Parallasse velocita={-0.06} className="absolute -top-24 -right-24 w-64 h-64 pointer-events-none">
+                <div className="w-64 h-64 bg-primary/10 rounded-full blur-3xl" />
+              </Parallasse>
 
               <img src="/logo.webp" alt="PharmaTrack" width="400" height="153" className="h-14 w-auto mx-auto mb-7 animate-float" />
 

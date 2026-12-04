@@ -607,6 +607,43 @@
   box-shadow: 0 8px 24px hsl(var(--foreground) / 0.08);
 }
 
+/* ===== RIVELAZIONE ALLO SCORRIMENTO (pagina pubblica) =====
+   Le sezioni entrano quando arrivano a schermo. Solo opacita' e trasformazioni:
+   niente che sposti il testo o faccia ricalcolare il layout, e una volta entrate
+   restano ferme. Chi ha chiesto meno animazioni al sistema le vede subito. */
+.rivela {
+  opacity: 0;
+  transition:
+    opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+.rivela-su      { transform: translate3d(0, 26px, 0); }
+.rivela-sinistra { transform: translate3d(-26px, 0, 0); }
+.rivela-destra  { transform: translate3d(26px, 0, 0); }
+.rivela-scala   { transform: scale(0.97); filter: blur(3px); }
+.rivela-in-vista {
+  opacity: 1;
+  transform: none;
+  filter: none;
+  will-change: auto;
+}
+
+/* Parallasse: solo trasformazioni, su livelli decorativi. */
+.parallasse { transform: translate3d(0, var(--parallasse, 0px), 0); }
+
+/* Passaggio morbido fra le fasce colorate e lo sfondo. */
+.sezione-sfumata {
+  background-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    hsl(var(--secondary) / 0.55) 10%,
+    hsl(var(--secondary) / 0.55) 90%,
+    transparent 100%
+  );
+}
+
 /* ===== HERO ===== */
 .hero-img-overlay img { transition: transform 0.6s ease; }
 .hero-img-overlay:hover img { transform: scale(1.02); }
@@ -717,4 +754,12 @@ textarea:not([class*="bg-"]) {
   .btn-primary:hover {
     transform: none !important;
   }
+  /* La pagina pubblica: le sezioni si vedono subito, senza scivolamenti. */
+  .rivela {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+    transition: none !important;
+  }
+  .parallasse { transform: none !important; }
 }
