@@ -77,6 +77,18 @@ export default function DaGestireOra({ voci = [], totale = 0 }) {
       });
     });
 
+  if (totale === 0) {
+    return (
+      <section data-testid="da-gestire-ora" data-testid-stato="vuoto">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-200">Niente da gestire</p>
+          <p className="text-xs text-emerald-700/80 dark:text-emerald-300/80">Consegne, incassi e turni sono a posto.</p>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className="space-y-3" data-testid="da-gestire-ora">
       <div className="flex items-center gap-2">

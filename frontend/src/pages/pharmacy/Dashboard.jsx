@@ -8,11 +8,11 @@ import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { useAuth } from '../../contexts/AuthContext';
 import {
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,
 } from 'recharts';
 import {
   Package, Users, Truck, Clock, CheckCircle2, Plus, MapPin, TrendingUp,
-  ArrowRight, AlertCircle, Wallet,
+  ArrowRight, AlertCircle, Wallet, ArrowUpRight, ArrowDownRight, Minus,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ensureArray } from '@/lib/collections';
@@ -30,6 +30,28 @@ import { formatCurrency } from '@/lib/format';
 import { funzioneAttiva } from '@/lib/funzioniFarmacia';
 import { funzioneSbloccata } from '@/lib/funzioniPro';
 import { costruisciDaGestire, totaleDaGestire } from '@/lib/homeUrgenti';
+
+/**
+ * "Confronto con ieri": freccia e differenza, con il numero di ieri fra parentesi.
+ * Verde quando sale, rosso quando scende, grigio quando e' uguale: il colore dice
+ * subito se la giornata va meglio o peggio, senza doverlo leggere.
+ */
+function ConfrontoIeri({ oggi, ieri }) {
+  const differenza = Number(oggi || 0) - Number(ieri || 0);
+  const Icona = differenza > 0 ? ArrowUpRight : differenza < 0 ? ArrowDownRight : Minus;
+  const tono = differenza > 0
+    ? 'text-emerald-600 dark:text-emerald-400'
+    : differenza < 0
+      ? 'text-destructive'
+      : 'text-muted-foreground';
+  return (
+    <p className={`mt-1 flex items-center gap-1 text-xs ${tono}`} data-testid="confronto-ieri">
+      <Icona className="h-3.5 w-3.5 shrink-0" />
+      <span className="font-semibold tabular-nums">{differenza > 0 ? `+${differenza}` : differenza}</span>
+      <span className="text-muted-foreground">su ieri ({ieri})</span>
+    </p>
+  );
+}
 
 export default function PharmacyDashboard() {
   const navigate = useNavigate();
@@ -81,10 +103,15 @@ export default function PharmacyDashboard() {
     </Layout>
   );
 
+  // "Confronta con ieri": si accende in Impostazioni > Aspetto. Senza il numero
+  // di ieri un totale non dice se la giornata va bene o male.
+  const confrontaConIeri = user?.settings?.kpi_confronto !== false;
+  const ieri = stats?.ieri || {};
+
   const kpis = [
-    { to: '/deliveries', label: 'Consegne oggi', value: stats?.deliveries?.today || 0, sub: `${stats?.deliveries?.today_completed || 0} completate`, icon: Package, color: 'text-primary', bg: 'bg-primary/10' },
+    { to: '/deliveries', label: 'Consegne oggi', value: stats?.deliveries?.today || 0, sub: `${stats?.deliveries?.today_completed || 0} completate`, ieri: ieri.deliveries, icon: Package, color: 'text-primary', bg: 'bg-primary/10' },
     { to: '/deliveries', label: 'In corso', value: stats?.deliveries?.active || 0, sub: `${stats?.deliveries?.pending || 0} in attesa`, icon: Clock, color: 'text-amber-600', bg: 'bg-amber-500/10', alert: (stats?.deliveries?.pending || 0) > 3 },
-    { to: '/archive', label: 'Completate', value: stats?.deliveries?.completed || 0, sub: 'Totale storico', icon: CheckCircle2, color: 'text-emerald-600', bg: 'bg-emerald-500/10' },
+    { to: '/archive', label: 'Completate', value: stats?.deliveries?.completed || 0, sub: 'Totale storico', ieri: ieri.delivered, icon: CheckCircle2, color: 'text-emerald-600', bg: 'bg-emerald-500/10' },
     { to: '/drivers', label: 'Fattorini attivi', value: stats?.drivers?.active || 0, sub: `su ${stats?.drivers?.total || 0} totali`, icon: Truck, color: 'text-blue-600', bg: 'bg-blue-500/10' },
   ];
 
@@ -93,6 +120,11 @@ export default function PharmacyDashboard() {
     completed: Number(entry.completed || 0),
   }));
   const hasWeeklyActivity = weeklyChartData.some((entry) => entry.completed > 0);
+  // La media della settimana: senza un riferimento il grafico non dice se il
+  // martedi' e' stato storto o normale.
+  const mediaSettimana = weeklyChartData.length
+    ? Math.round((weeklyChartData.reduce((somma, g) => somma + g.completed, 0) / weeklyChartData.length) * 10) / 10
+    : 0;
   const cassaInHome = funzioneAttiva(user, 'cassa_home');
 
   return (
@@ -154,7 +186,11 @@ export default function PharmacyDashboard() {
                     {kpi.alert && <AlertCircle className="h-3.5 w-3.5 text-amber-500" />}
                   </div>
                   <p className="text-3xl lg:text-2xl font-black tracking-tight">{kpi.value}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">{kpi.sub}</p>
+                  {confrontaConIeri && kpi.ieri !== undefined ? (
+                    <ConfrontoIeri oggi={kpi.value} ieri={kpi.ieri} />
+                  ) : (
+                    <p className="mt-1 text-xs text-muted-foreground">{kpi.sub}</p>
+                  )}
                   <div className={`mt-3 h-8 w-8 rounded-lg ${kpi.bg} flex items-center justify-center`}>
                     <kpi.icon className={`w-4 h-4 ${kpi.color}`} />
                   </div>
@@ -238,6 +274,13 @@ export default function PharmacyDashboard() {
                       <Tooltip
                         contentStyle={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: '8px', fontSize: '12px' }}
                         labelStyle={{ fontWeight: 600 }}
+                      />
+                      <ReferenceLine
+                        y={mediaSettimana}
+                        stroke="hsl(var(--muted-foreground))"
+                        strokeDasharray="4 4"
+                        strokeWidth={1}
+                        label={{ value: `media ${mediaSettimana}`, position: 'insideTopRight', fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
                       />
                       <Area type="monotone" dataKey="completed" stroke="hsl(221,83%,53%)" strokeWidth={3} fill="url(#gComp)" name="Completate" />
                     </AreaChart>
