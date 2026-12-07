@@ -31,6 +31,12 @@ import { funzioneAttiva } from '@/lib/funzioniFarmacia';
 import { funzioneSbloccata } from '@/lib/funzioniPro';
 import { costruisciDaGestire, totaleDaGestire } from '@/lib/homeUrgenti';
 
+const PERIODI = [
+  { valore: 'settimanale', etichetta: 'Settimana' },
+  { valore: 'mensile', etichetta: 'Mese' },
+  { valore: 'annuale', etichetta: 'Anno' },
+];
+
 /**
  * "Confronto con ieri": freccia e differenza, con il numero di ieri fra parentesi.
  * Verde quando sale, rosso quando scende, grigio quando e' uguale: il colore dice
@@ -64,6 +70,7 @@ export default function PharmacyDashboard() {
   };
   const { user } = useAuth();
   const [resending, setResending] = useState(false);
+  const [periodo, setPeriodo] = useState('settimanale');
 
   const { data: stats } = useStatisticsQuery();
   const { data: activeDeliveries = [] } = useDeliveriesQuery('active');
@@ -108,18 +115,30 @@ export default function PharmacyDashboard() {
   const confrontaConIeri = user?.settings?.kpi_confronto !== false;
   const ieri = stats?.ieri || {};
 
+  // I clienti si contano dall'anagrafica gia' caricata in questa pagina, non dal
+  // numero in cache delle statistiche: cosi' il contatore non puo' dire 0 mentre
+  // in Clienti ce ne sono due.
+  const totaleClienti = ensureArray(customers).length;
+
   const kpis = [
     { to: '/deliveries', label: 'Consegne oggi', value: stats?.deliveries?.today || 0, sub: `${stats?.deliveries?.today_completed || 0} completate`, ieri: ieri.deliveries, icon: Package, color: 'text-primary', bg: 'bg-primary/10' },
     { to: '/deliveries', label: 'In corso', value: stats?.deliveries?.active || 0, sub: `${stats?.deliveries?.pending || 0} in attesa`, icon: Clock, color: 'text-amber-600', bg: 'bg-amber-500/10', alert: (stats?.deliveries?.pending || 0) > 3 },
     { to: '/archive', label: 'Completate', value: stats?.deliveries?.completed || 0, sub: 'Totale storico', ieri: ieri.delivered, icon: CheckCircle2, color: 'text-emerald-600', bg: 'bg-emerald-500/10' },
+    { to: '/customers', label: 'Clienti', value: totaleClienti, sub: 'In anagrafica', icon: Users, color: 'text-violet-600', bg: 'bg-violet-500/10' },
     { to: '/drivers', label: 'Fattorini attivi', value: stats?.drivers?.active || 0, sub: `su ${stats?.drivers?.total || 0} totali`, icon: Truck, color: 'text-blue-600', bg: 'bg-blue-500/10' },
   ];
 
-  const weeklyChartData = ensureArray(stats?.weekly).map((entry) => ({
-    day: entry.day,
-    completed: Number(entry.completed || 0),
+  // Un solo grafico con il selettore: settimana (7 giorni), mese (30 giorni),
+  // anno (12 mesi). Prima il mensile stava in un riquadro a parte, con una
+  // logica sua, e i due numeri non si potevano confrontare.
+  const serieAndamento = stats?.andamento || {};
+  const datiPeriodo = ensureArray(serieAndamento[periodo]).map((punto) => ({
+    day: punto.day,
+    label: punto.label || punto.day,
+    completed: Number(punto.completed || 0),
   }));
-  const hasWeeklyActivity = weeklyChartData.some((entry) => entry.completed > 0);
+  const weeklyChartData = datiPeriodo;
+  const hasWeeklyActivity = datiPeriodo.some((entry) => entry.completed > 0);
   // La media della settimana: senza un riferimento il grafico non dice se il
   // martedi' e' stato storto o normale.
   const mediaSettimana = weeklyChartData.length
@@ -129,7 +148,7 @@ export default function PharmacyDashboard() {
 
   return (
     <Layout title="Dashboard">
-      <div className="space-y-5 lg:space-y-2.5 animate-fade-in-up" data-testid="pharmacy-dashboard">
+      <div className="space-y-5 lg:space-y-1.5 animate-fade-in-up" data-testid="pharmacy-dashboard">
 
         {/* Intestazione: chi sei, che giorno e', e il gesto che si fa di piu' */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -170,51 +189,57 @@ export default function PharmacyDashboard() {
           </div>
         )}
 
-        {/* Indicatori della giornata */}
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="kpi-home">
-          {kpis.map((kpi, i) => (
-            <Link
-              key={kpi.label}
-              to={kpi.to}
-              className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              data-testid={`kpi-${kpi.label.toLowerCase().replace(/\s+/g, '-')}`}
-            >
-              <Card className={`stat-modern card-interactive animate-slide-up stagger-${i}`}>
-                <CardContent className="p-4 lg:p-3">
-                  <div className="mb-2 lg:mb-1 flex items-start justify-between">
-                    <p className="text-xs font-medium text-muted-foreground">{kpi.label}</p>
+        {/* Un solo pannello per "com'e' la giornata": i numeri in alto e, sotto,
+            le cose da gestire. Prima erano due blocchi separati con la stessa
+            funzione, e occupavano il doppio dello spazio. */}
+        <Card className="card-exclusive" data-testid="pannello-oggi">
+          <CardContent className="p-4 lg:p-3">
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <h2 className="text-sm font-semibold">Oggi</h2>
+              <Link to="/deliveries" className="text-xs text-primary hover:underline">Tutte le consegne</Link>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5" data-testid="kpi-home">
+              {kpis.map((kpi) => (
+                <Link
+                  key={kpi.label}
+                  to={kpi.to}
+                  className="block rounded-xl border border-border/70 bg-secondary/20 p-2.5 transition-colors hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  data-testid={`kpi-${kpi.label.toLowerCase().replace(/\s+/g, '-')}`}
+                >
+                  <div className="mb-1.5 flex items-start justify-between gap-2">
+                    <span className={`flex h-7 w-7 items-center justify-center rounded-lg ${kpi.bg}`}>
+                      <kpi.icon className={`h-3.5 w-3.5 ${kpi.color}`} />
+                    </span>
                     {kpi.alert && <AlertCircle className="h-3.5 w-3.5 text-amber-500" />}
                   </div>
-                  <p className="text-3xl lg:text-2xl font-black tracking-tight">{kpi.value}</p>
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{kpi.label}</p>
+                  <p className="text-2xl font-black leading-tight tabular-nums">{kpi.value}</p>
                   {confrontaConIeri && kpi.ieri !== undefined ? (
                     <ConfrontoIeri oggi={kpi.value} ieri={kpi.ieri} />
                   ) : (
-                    <p className="mt-1 text-xs text-muted-foreground">{kpi.sub}</p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">{kpi.sub}</p>
                   )}
-                  <div className={`mt-3 h-8 w-8 rounded-lg ${kpi.bg} flex items-center justify-center`}>
-                    <kpi.icon className={`w-4 h-4 ${kpi.color}`} />
-                  </div>
-                </CardContent>
-              </Card>
-            </Link>
-          ))}
-        </div>
+                </Link>
+              ))}
+            </div>
 
-        {/* Il lavoro di adesso: cosa c'e' da gestire e cosa e' gia' in giro.
-            "Da gestire" prende due colonne perche' ha cinque riquadri: in una
-            sola colonna il testo usciva dalle card. La posizione dei fattorini
-            non sta piu' qui: non tutti attivano il GPS, e chi la usa la trova in
-            Tracking. */}
+            <div className="mt-2.5 border-t border-border pt-2.5">
+              <DaGestireOra voci={vociDaGestire} totale={totaleDaGestire(vociDaGestire)} />
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Consegne in corso: il lavoro di adesso, su una riga sua */}
         <div className="grid gap-3 xl:grid-cols-3" data-testid="lavoro-di-adesso">
-          <div className="xl:col-span-2">
-            <DaGestireOra voci={vociDaGestire} totale={totaleDaGestire(vociDaGestire)} />
+          <div className="xl:col-span-3">
+            <ConsegneInCorso
+              consegne={consegne}
+              statusLabels={statusLabels}
+              formatCurrency={formatCurrency}
+              onNuova={openNewDelivery}
+            />
           </div>
-          <ConsegneInCorso
-            consegne={consegne}
-            statusLabels={statusLabels}
-            formatCurrency={formatCurrency}
-            onNuova={openNewDelivery}
-          />
         </div>
 
         {/* Cassa, mese e andamento: tre cose che si guardano insieme, quindi
@@ -223,7 +248,7 @@ export default function PharmacyDashboard() {
           {cassaInHome && (
             <div className="space-y-3">
               <Card className="card-exclusive" data-testid="cassa-oggi">
-                <CardContent className="p-4 lg:p-3">
+                <CardContent className="p-4 lg:p-2.5">
                   <div className="mb-3 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
                       <Wallet className="h-4 w-4 text-primary" />
@@ -253,12 +278,32 @@ export default function PharmacyDashboard() {
           )}
 
           <Card className={`card-exclusive flex flex-col ${cassaInHome ? 'xl:col-span-2' : 'xl:col-span-3'}`}>
-            <div className="flex items-center gap-2 px-4 pt-4">
-              <TrendingUp className="h-4 w-4 text-primary" />
-              <h2 className="text-sm font-semibold">Andamento settimana</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4">
+              <div className="flex items-center gap-2">
+                <TrendingUp className="h-4 w-4 text-primary" />
+                <h2 className="text-sm font-semibold">Andamento</h2>
+              </div>
+              <div className="flex items-center gap-1 rounded-lg bg-secondary/40 p-0.5" role="group" aria-label="Periodo del grafico">
+                {PERIODI.map(({ valore, etichetta }) => (
+                  <button
+                    key={valore}
+                    type="button"
+                    onClick={() => setPeriodo(valore)}
+                    aria-pressed={periodo === valore}
+                    data-testid={`periodo-${valore}`}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                      periodo === valore
+                        ? 'bg-card text-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {etichetta}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="px-2 pb-2 flex-1">
-              <div className="h-52 md:h-60 xl:h-full xl:min-h-[150px]">
+              <div className="h-52 md:h-60 xl:h-full xl:min-h-[140px]">
                 {hasWeeklyActivity ? (
                   <ResponsiveContainer width="100%" height="100%">
                     <AreaChart data={weeklyChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
@@ -269,7 +314,7 @@ export default function PharmacyDashboard() {
                         </linearGradient>
                       </defs>
                       <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                      <XAxis dataKey="day" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
+                      <XAxis dataKey="label" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={18} />
                       <YAxis allowDecimals={false} stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
                       <Tooltip
                         contentStyle={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: '8px', fontSize: '12px' }}
@@ -297,20 +342,6 @@ export default function PharmacyDashboard() {
           </Card>
         </div>
 
-        {/* Totali di sempre, in coda */}
-        <div className="grid grid-cols-3 gap-3" data-testid="totali-storici">
-          {[
-            { label: 'Clienti', value: stats?.customers?.total || 0, icon: Users, to: '/customers' },
-            { label: 'Annullate', value: stats?.deliveries?.cancelled || 0, icon: AlertCircle, to: '/archive' },
-            { label: 'Tot. consegne', value: stats?.deliveries?.total || 0, icon: Package, to: '/archive' },
-          ].map(({ label, value, icon: Icon, to }) => (
-            <Link key={label} to={to} className="card-exclusive card-interactive block rounded-xl p-4 lg:p-2 text-center">
-              <Icon className="mx-auto mb-1 h-4 w-4 text-muted-foreground" />
-              <p className="text-2xl lg:text-xl font-black tabular-nums">{value}</p>
-              <p className="mt-1 text-xs text-muted-foreground">{label}</p>
-            </Link>
-          ))}
-        </div>
       </div>
     </Layout>
   );
