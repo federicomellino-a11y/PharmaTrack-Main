@@ -9,6 +9,7 @@ from app.core.security import (
 )
 from app.core.cache import cache_get, cache_set
 from app.core.delivery_lifecycle import BILLED_STATUSES, STATI_CONSEGNATI
+
 from app.core.reporting import minuti_consegna
 
 logger = logging.getLogger(__name__)
@@ -59,6 +60,31 @@ async def get_statistics(user: dict = Depends(get_current_user)):
         incasso_oggi["total"] = round(incasso_oggi["total"] + importo, 2)
         incasso_oggi["count"] += 1
 
+    # --- Ieri: serve al confronto in home ("+3 su ieri") ---
+    # Senza il numero di ieri un totale non dice se la giornata va bene o male.
+    ieri_start = today_start - timedelta(days=1)
+    ieri = {
+        "deliveries": await db.deliveries.count_documents({
+            "pharmacy_id": pharmacy_id,
+            "created_at": {"$gte": ieri_start.isoformat(), "$lt": today_start.isoformat()},
+        }),
+        "delivered": await db.deliveries.count_documents({
+            "pharmacy_id": pharmacy_id,
+            "status": {"$in": list(STATI_CONSENATI)},
+            "actual_delivery": {"$gte": ieri_start.isoformat(), "$lt": today_start.isoformat()},
+        }),
+        "money": 0.0,
+    }
+    for consegna in await db.deliveries.find(
+        {
+            "pharmacy_id": pharmacy_id,
+            "status": {"$in": list(BILLED_STATUSES)},
+            "actual_delivery": {"$gte": ieri_start.isoformat(), "$lt": today_start.isoformat()},
+        },
+        {"_id": 0, "amount": 1},
+    ).to_list(2000):
+        ieri["money"] = round(ieri["money"] + (consegna.get("amount") or 0), 2)
+
     priority_breakdown = {}
     for level in ("low", "normal", "high", "urgent"):
         priority_breakdown[level] = await db.deliveries.count_documents({
@@ -95,6 +121,7 @@ async def get_statistics(user: dict = Depends(get_current_user)):
         "weekly": weekly_data,
         "priority": priority_breakdown,
         "today_money": incasso_oggi,
+        "ieri": ieri,
         "month": mese,
     }
     await cache_set(cache_key, result)
