@@ -56,7 +56,7 @@ const Riquadro = ({ voce }) => {
       <p className={`mt-2 text-2xl font-black tabular-nums leading-none ${vuoto ? 'text-muted-foreground/60' : tono.numero}`}>
         {voce.conteggio}
       </p>
-      <p className="mt-1.5 text-[13px] font-semibold leading-tight">{voce.etichetta}</p>
+      <p className="mt-1.5 text-[13px] font-semibold leading-tight break-words">{voce.etichetta}</p>
       <p className="mt-0.5 text-[11px] leading-tight text-muted-foreground">
         {vuoto ? 'Niente da fare' : voce.descrizione}
       </p>
@@ -89,7 +89,7 @@ export default function DaGestireOra({ voci = [], totale = 0 }) {
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
         {voci.map((voce) => <Riquadro key={voce.chiave} voce={voce} />)}
       </div>
 

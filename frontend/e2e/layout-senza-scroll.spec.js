@@ -78,4 +78,30 @@ test.describe('cornice sul PC', () => {
     expect(dopo.y).toBeLessThanOrEqual(1);
     await expect(menu).toBeVisible();
   });
+
+  test('nessun testo esce dalle card della home', async ({ page }) => {
+    // Il 4/12, stringendo la home, i cinque riquadri di "Da gestire ora" sono
+    // finiti in una colonna troppo stretta e le scritte uscivano dalle card.
+    // Qui si controlla il riquadro vero, non la classe: ogni elemento di testo
+    // deve stare dentro il proprio spazio.
+    await preparaFarmacia(page);
+    await page.goto('/dashboard');
+    await expect(page.getByTestId('pharmacy-dashboard')).toBeVisible();
+    await page.waitForTimeout(400);
+
+    const sbordano = await page.evaluate(() => {
+      const radice = document.querySelector('[data-testid="pharmacy-dashboard"]');
+      const trovati = [];
+      for (const nodo of radice.querySelectorAll('*')) {
+        const stile = getComputedStyle(nodo);
+        if (stile.display === 'none' || stile.visibility === 'hidden') continue;
+        if (stile.overflowX !== 'visible') continue;
+        if (nodo.scrollWidth > nodo.clientWidth + 2 && nodo.clientWidth > 0) {
+          trovati.push((nodo.textContent || '').trim().slice(0, 40));
+        }
+      }
+      return trovati.slice(0, 5);
+    });
+    expect(sbordano).toEqual([]);
+  });
 });

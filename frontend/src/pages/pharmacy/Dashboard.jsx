@@ -23,7 +23,6 @@ import {
 import { DashboardSkeleton } from '../../components/Skeletons';
 import MeseInCorso from '../../components/dashboard/MeseInCorso';
 import DaGestireOra from '../../components/dashboard/DaGestireOra';
-import RiepilogoFattorini from '../../components/dashboard/RiepilogoFattorini';
 import ConsegneInCorso from '../../components/dashboard/ConsegneInCorso';
 
 import { STATUS_LABELS as statusLabels } from '@/lib/deliveryDisplay';
@@ -165,18 +164,21 @@ export default function PharmacyDashboard() {
           ))}
         </div>
 
-        {/* Il lavoro di adesso: da gestire, consegne in corso, fattorini.
-            Sul PC stanno affiancati (si legge con un colpo d'occhio, senza
-            scorrere); sul telefono restano uno sotto l'altro. */}
+        {/* Il lavoro di adesso: cosa c'e' da gestire e cosa e' gia' in giro.
+            "Da gestire" prende due colonne perche' ha cinque riquadri: in una
+            sola colonna il testo usciva dalle card. La posizione dei fattorini
+            non sta piu' qui: non tutti attivano il GPS, e chi la usa la trova in
+            Tracking. */}
         <div className="grid gap-3 xl:grid-cols-3" data-testid="lavoro-di-adesso">
-          <DaGestireOra voci={vociDaGestire} totale={totaleDaGestire(vociDaGestire)} />
+          <div className="xl:col-span-2">
+            <DaGestireOra voci={vociDaGestire} totale={totaleDaGestire(vociDaGestire)} />
+          </div>
           <ConsegneInCorso
             consegne={consegne}
             statusLabels={statusLabels}
             formatCurrency={formatCurrency}
             onNuova={openNewDelivery}
           />
-          <RiepilogoFattorini fattorini={ensureArray(drivers)} consegne={consegne} />
         </div>
 
         {/* Cassa, mese e andamento: tre cose che si guardano insieme, quindi
