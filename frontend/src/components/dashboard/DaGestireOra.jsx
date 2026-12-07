@@ -90,10 +90,10 @@ export default function DaGestireOra({ voci = [], totale = 0 }) {
   }
 
   return (
-    <section className="space-y-3" data-testid="da-gestire-ora">
+    <section className="space-y-2" data-testid="da-gestire-ora">
       <div className="flex items-center gap-2">
         <AlertCircle className={`h-4 w-4 ${totale > 0 ? 'text-amber-500' : 'text-muted-foreground'}`} />
-        <h2 className="text-base font-semibold tracking-tight">Da gestire ora</h2>
+        <h2 className="text-sm font-semibold tracking-tight">Da gestire ora</h2>
         {totale > 0 && (
           <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[11px]">
             {totale}

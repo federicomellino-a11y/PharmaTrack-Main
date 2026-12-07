@@ -474,7 +474,7 @@ export const Layout = ({ children, title }) => {
         </header>
 
         {/* Content */}
-        <main className="flex-1 p-4 sm:p-5 lg:p-4 overflow-auto main-content-with-nav page-enter">
+        <main className="flex-1 p-4 sm:p-5 lg:p-3.5 overflow-auto main-content-with-nav page-enter">
           {children}
         </main>
 

@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends, Request
 
 from app.core.analisi_cliente import analisi_cliente
+from app.core.cache import invalida_riepiloghi
 from app.core.funzioni_pro import funzioni_sbloccate
 from app.core.piani import CAMPI_PIANO, piano_corrente
 from app.core.delivery_lifecycle import FOLLOW_UP_STATUSES
@@ -49,6 +50,9 @@ async def create_customer(customer: CustomerCreate, user: dict = Depends(get_cur
             logger.warning("Geocodifica di riserva non disponibile: %s", exc)
 
     await db.customers.insert_one(customer_data)
+    # Il contatore clienti della home sta in cache: senza questo svuotamento
+    # restava a zero per tutta la durata della cache dopo un inserimento.
+    await invalida_riepiloghi(user["user_id"])
     return {k: v for k, v in customer_data.items() if k != "_id"}
 
 @router.get("/customers/{customer_id}")
@@ -68,6 +72,7 @@ async def update_customer(customer_id: str, request: Request, user: dict = Depen
         result = await db.customers.update_one({"customer_id": customer_id, "pharmacy_id": user["user_id"]}, {"$set": update_data})
         if result.matched_count == 0:
             raise HTTPException(status_code=404, detail="Cliente non trovato")
+    await invalida_riepiloghi(user["user_id"])
     return await db.customers.find_one({"customer_id": customer_id, "pharmacy_id": user["user_id"]}, {"_id": 0})
 
 @router.get("/customers/{customer_id}/stats")
@@ -183,4 +188,5 @@ async def delete_customer(customer_id: str, user: dict = Depends(get_current_use
         raise HTTPException(status_code=404, detail="Cliente non trovato")
     await db.deliveries.delete_many({"customer_id": customer_id, "pharmacy_id": user["user_id"], "status": {"$in": ["delivered", "cancelled"]}})
     await db.deliveries.update_many({"customer_id": customer_id, "pharmacy_id": user["user_id"]}, {"$set": {"customer_name": "[Cliente eliminato]", "customer_id": None}})
+    await invalida_riepiloghi(user["user_id"])
     return {"message": "Cliente eliminato"}

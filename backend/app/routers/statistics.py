@@ -16,6 +16,57 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
+
+async def _serie_consegnate(pharmacy_id: str, inizio_iso: str, per_mese: bool = False):
+    """Consegnate per giorno (o per mese) da una data in poi.
+
+    Una sola aggregazione invece di un count_documents per ogni punto: con tre
+    periodi (settimana, mese, anno) i conteggi sarebbero stati decine per ogni
+    apertura della home.
+    """
+    chiave = {"$substrBytes": ["$actual_delivery", 0, 7]} if per_mese else {"$substrBytes": ["$actual_delivery", 0, 10]}
+    pipeline = [
+        {"$match": {
+            "pharmacy_id": pharmacy_id,
+            "status": {"$in": list(STATI_CONSENATI)},
+            "actual_delivery": {"$gte": inizio_iso},
+        }},
+        {"$group": {"_id": chiave, "n": {"$sum": 1}}},
+    ]
+    return {doc["_id"]: doc["n"] async for doc in db.deliveries.aggregate(pipeline)}
+
+
+def _punti_giornalieri(conteggi: dict, giorni: int, adesso, etichette=True):
+    punti = []
+    for i in range(giorni - 1, -1, -1):
+        giorno = (adesso - timedelta(days=i))
+        chiave = giorno.strftime("%Y-%m-%d")
+        punti.append({
+            "date": chiave,
+            "day": giorno.strftime("%a"),
+            "label": giorno.strftime("%d/%m") if etichette else giorno.strftime("%a"),
+            "completed": conteggi.get(chiave, 0),
+        })
+    return punti
+
+
+def _punti_mensili(conteggi: dict, mesi: int, adesso):
+    punti = []
+    primo = adesso.replace(day=1)
+    for i in range(mesi - 1, -1, -1):
+        mese = primo
+        for _ in range(i):
+            mese = (mese - timedelta(days=1)).replace(day=1)
+        chiave = mese.strftime("%Y-%m")
+        punti.append({
+            "date": chiave,
+            "day": mese.strftime("%b"),
+            "label": mese.strftime("%m/%y"),
+            "completed": conteggi.get(chiave, 0),
+        })
+    return punti
+
+
 @router.get("/statistics")
 async def get_statistics(user: dict = Depends(get_current_user)):
     pharmacy_id = user["user_id"]
@@ -43,6 +94,23 @@ async def get_statistics(user: dict = Depends(get_current_user)):
         count = await db.deliveries.count_documents({"pharmacy_id": pharmacy_id, "created_at": {"$gte": day_start.isoformat(), "$lt": day_end.isoformat()}})
         completed = await db.deliveries.count_documents({"pharmacy_id": pharmacy_id, "status": {"$in": list(STATI_CONSEGNATI)}, "actual_delivery": {"$gte": day_start.isoformat(), "$lt": day_end.isoformat()}})
         weekly_data.append({"date": day_start.strftime("%Y-%m-%d"), "day": day_start.strftime("%a"), "total": count, "completed": completed})
+    # --- Andamento: tre periodi, un solo grafico con il selettore ---
+    # Il mensile non e' "il mese corrente": trenta giorni si leggono come una
+    # striscia continua, mentre i mesi parziali ingannano (il 3 del mese sembra
+    # un crollo). L'annuale e' per mese, dodici punti.
+    inizio_30 = (now_local - timedelta(days=29)).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    inizio_anno = (now_local.replace(day=1, hour=0, minute=0, second=0, microsecond=0))
+    for _ in range(11):
+        inizio_anno = (inizio_anno - timedelta(days=1)).replace(day=1)
+    inizio_anno = inizio_anno.astimezone(timezone.utc)
+    giorni_consegnati = await _serie_consegnate(pharmacy_id, inizio_30.isoformat())
+    mesi_consegnati = await _serie_consegnate(pharmacy_id, inizio_anno.isoformat(), per_mese=True)
+    andamento = {
+        "settimanale": _punti_giornalieri(giorni_consegnati, 7, now_local),
+        "mensile": _punti_giornalieri(giorni_consegnati, 30, now_local),
+        "annuale": _punti_mensili(mesi_consegnati, 12, now_local),
+    }
+
     # --- Cassa di oggi: quanto e' entrato, diviso contanti e POS ---
     # Serve al banco alla sera: si guarda un numero, non si ricostruisce.
     incasso_oggi = {"cash": 0.0, "pos": 0.0, "total": 0.0, "count": 0}
@@ -119,6 +187,7 @@ async def get_statistics(user: dict = Depends(get_current_user)):
         "drivers": {"total": total_drivers, "active": active_drivers},
         "deliveries": {"total": total_deliveries, "pending": pending_deliveries, "active": active_deliveries, "completed": completed_deliveries, "cancelled": cancelled_deliveries, "today": today_deliveries, "today_completed": today_completed},
         "weekly": weekly_data,
+        "andamento": andamento,
         "priority": priority_breakdown,
         "today_money": incasso_oggi,
         "ieri": ieri,
