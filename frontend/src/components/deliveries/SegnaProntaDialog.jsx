@@ -11,7 +11,7 @@ import { Calculator, ClipboardCheck } from 'lucide-react';
    Estratto da Deliveries.jsx: stava nella stessa pagina della lista e degli altri
    quattro dialoghi. Riceve dallo stato della pagina solo cio' che usa.
 */
-export default function SegnaProntaDialog({ modulo, fattorini = [], handleMarkPronta, prontaDialogOpen, resetForm, setProntaDialogOpen, setSelectedDelivery }) {
+export default function SegnaProntaDialog({ modulo, fattorini = [], handleMarkPronta, gia_assegnato = false, prontaDialogOpen, resetForm, setProntaDialogOpen, setSelectedDelivery }) {
   const { form, setForm, change_due } = modulo;
   const fattoriniAttivi = fattorini.filter((d) => d.is_active);
 
@@ -53,7 +53,7 @@ export default function SegnaProntaDialog({ modulo, fattorini = [], handleMarkPr
                 <Select value={form.driver_id || 'nessuno'} onValueChange={v => setForm({ ...form, driver_id: v === 'nessuno' ? '' : v })}>
                   <SelectTrigger data-testid="pronta-driver-select"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="nessuno">Nessuno per ora</SelectItem>
+                    {!gia_assegnato && <SelectItem value="nessuno">Nessuno per ora</SelectItem>}
                     {fattoriniAttivi.map(d => (
                       <SelectItem key={d.driver_id} value={d.driver_id} data-testid={`pronta-driver-${d.driver_id}`}>{d.name}</SelectItem>
                     ))}

@@ -30,7 +30,7 @@ export default function EtichetteConsegnaCard({ settings, setSettings, onSalva, 
     aggiorna(copia);
   };
   const elimina = async (i) => {
-    const ok = await confirmAction({ title: `Eliminare "${etichette[i].nome}"?`, description: 'Non comparira\' piu\' tra le etichette.', confirmLabel: 'Elimina', destructive: true });
+    const ok = await confirmAction({ title: `Eliminare "${etichette[i].nome}"?`, description: 'Non comparirà più tra le etichette.', confirmLabel: 'Elimina', destructive: true });
     if (ok) aggiorna(etichette.filter((_, j) => j !== i));
   };
   const aggiungi = () => {
@@ -55,7 +55,7 @@ export default function EtichetteConsegnaCard({ settings, setSettings, onSalva, 
               <SceltaColore valore={et.colore} onScegli={(c) => modifica(i, 'colore', c)} prefisso={`etichetta-${et.id}`} />
               <div className="flex items-center">
                 <Button type="button" variant="ghost" size="icon" className="h-8 w-8" disabled={i === 0} onClick={() => sposta(i, -1)} aria-label="Sposta su" data-testid={`etichetta-su-${et.id}`}><ArrowUp className="w-4 h-4" /></Button>
-                <Button type="button" variant="ghost" size="icon" className="h-8 w-8" disabled={i === etichette.length - 1} onClick={() => sposta(i, 1)} aria-label="Sposta giu" data-testid={`etichetta-giu-${et.id}`}><ArrowDown className="w-4 h-4" /></Button>
+                <Button type="button" variant="ghost" size="icon" className="h-8 w-8" disabled={i === etichette.length - 1} onClick={() => sposta(i, 1)} aria-label="Sposta giù" data-testid={`etichetta-giu-${et.id}`}><ArrowDown className="w-4 h-4" /></Button>
                 <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => elimina(i)} aria-label="Elimina" data-testid={`etichetta-elimina-${et.id}`}><Trash2 className="w-4 h-4" /></Button>
               </div>
             </div>

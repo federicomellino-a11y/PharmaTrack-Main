@@ -237,7 +237,7 @@ export default function CreaConsegnaDialog({ consegneAperte = [], etichette = []
               )}
             </div>
 
-            <DialogFooter className="gap-2 sticky bottom-0 -mx-6 -mb-6 px-6 py-3 bg-background border-t border-border">
+            <DialogFooter className="gap-2 sticky -bottom-6 -mx-6 -mb-6 px-6 py-3 bg-background border-t border-border">
               <Button type="button" variant="outline" onClick={() => { setDialogOpen(false); resetForm(); }}>
                 Annulla
               </Button>

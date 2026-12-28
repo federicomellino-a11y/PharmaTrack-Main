@@ -516,6 +516,7 @@ export default function DeliveriesPage() {
         {...{
         handleMarkPronta,
         fattorini: safeDrivers,
+        gia_assegnato: Boolean(selectedDelivery?.driver_id),
         prontaDialogOpen,
         resetForm,
         setProntaDialogOpen,
