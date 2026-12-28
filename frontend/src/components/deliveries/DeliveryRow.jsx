@@ -1,32 +1,24 @@
-import { puoAnnullare, puoRipristinare } from '@/lib/deliveryActions';
 import { soldiConsegna } from '@/lib/deliveryDisplay';
+import { useState } from 'react';
 import { Badge } from '../ui/badge';
-import { Button } from '../ui/button';
 import { Card, CardContent } from '../ui/card';
 import {
-  AlertTriangle,
   Banknote,
   Calendar,
   CheckCircle2,
-  ClipboardCheck,
   Clock,
   CreditCard,
-  Euro,
   MapPin,
   Package,
   Phone,
-  Pencil,
-  Printer,
-  RotateCcw,
-  Share2,
   Truck,
-  XCircle,
   ChevronRight,
 } from 'lucide-react';
+import AzioniConsegna from './AzioniConsegna';
+import { EtichetteBadge } from './EtichetteSelettore';
 
 import { formatCurrency, formatDateTime } from '@/lib/format';
 import { testoFascia } from '@/lib/fasce';
-import { printDeliveryLabel } from '@/lib/printLabel';
 import {
   PRIORITY_ICONS,
   PRIORITY_LABELS,
@@ -42,21 +34,10 @@ import {
    i fattorini per risolvere il nome, la funzione che dice se e' in ritardo e i
    gesti (conferma incasso, contesta, consegnata, annulla, ripristina, condividi).
 */
-export default function DeliveryRow({ d, drivers, inRitardo, handlers }) {
-  const {
-    handleConfirmPayment,
-    handleDisputePayment,
-    handleAdvanceStatus,
-    handleCancel,
-    handleRestore,
-    shareDelivery,
-    onPrintSlip,
-    apriModifica,
-    apriPronta,
-    apriAssegna,
-  } = handlers;
+export default function DeliveryRow({ d, drivers, etichette = [], inRitardo, handlers }) {
 
   const StatusIcon = STATUS_ICONS[d.status] || Package;
+  const [aperta, setAperta] = useState(false);
   const driver = drivers.find((dr) => dr.driver_id === d.driver_id);
   const PriorityIcon = d.priority && PRIORITY_ICONS[d.priority];
 
@@ -137,6 +118,20 @@ export default function DeliveryRow({ d, drivers, inRitardo, handlers }) {
                             </span>
                           )}
                         </div>
+                        {d.prodotti && (
+                          <button type="button" onClick={() => setAperta((v) => !v)} aria-expanded={aperta}
+                            className="mt-1.5 flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                            data-testid={`dettagli-${d.delivery_id}`}>
+                            <ChevronRight className={`w-3 h-3 transition-transform ${aperta ? 'rotate-90' : ''}`} />
+                            {aperta ? 'Nascondi farmaci' : 'Mostra farmaci'}
+                          </button>
+                        )}
+                        {aperta && d.prodotti && (
+                          <ul className="mt-1 space-y-0.5 rounded-lg bg-secondary/40 px-2.5 py-1.5 text-xs" data-testid={`prodotti-${d.delivery_id}`}>
+                            {d.prodotti.split('\n').filter(Boolean).map((riga, i) => <li key={i}>{riga}</li>)}
+                          </ul>
+                        )}
+                        <EtichetteBadge etichette={etichette} scelte={d.etichette || []} />
                         {d.notes && (
                           <p className="text-xs text-muted-foreground mt-1.5 bg-secondary/40 rounded-lg px-2.5 py-1.5 italic">
                             📝 {d.notes}
@@ -173,88 +168,7 @@ export default function DeliveryRow({ d, drivers, inRitardo, handlers }) {
                           </div>
                         )}
                         {['da_preparare', 'pronta', 'pending', 'assigned', 'picked_up', 'in_transit', 'delivered_pending_confirmation'].includes(d.status) && (
-                          <div className="delivery-card-actions flex gap-1.5 flex-wrap justify-end">
-                            {d.status === 'delivered_pending_confirmation' && (
-                              <>
-                                <Button size="sm" className="h-8 px-3 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-md"
-                                  onClick={() => handleConfirmPayment(d)}
-                                  data-testid={`confirm-payment-${d.delivery_id}`}>
-                                  <Euro className="w-3.5 h-3.5 mr-1" />Conferma incasso
-                                </Button>
-                                <Button variant="outline" size="sm" className="h-8 px-2 text-xs text-amber-700 border-amber-500/40 hover:bg-amber-500/10"
-                                  onClick={() => handleDisputePayment(d)}
-                                  title="Contesta">
-                                  <AlertTriangle className="w-3.5 h-3.5" />
-                                </Button>
-                              </>
-                            )}
-                            <Button variant="outline" size="sm" className="h-7 px-2 text-xs"
-                              onClick={() => shareDelivery(d)}
-                              title="Condividi link tracking (WhatsApp)">
-                              <Share2 className="w-3 h-3" />
-                            </Button>
-                            <Button variant="outline" size="sm" className="h-7 px-2 text-xs"
-                              onClick={() => onPrintSlip(d)}
-                              title="Stampa bolla">
-                              <Printer className="w-3 h-3" />
-                            </Button>
-                            {d.status !== 'delivered_pending_confirmation' && (
-                              <Button variant="outline" size="sm" className="h-7 px-2 text-xs"
-onClick={() => apriModifica(d)}>
-                                <Pencil className="w-3 h-3" />
-                              </Button>
-                            )}
-                            {['da_preparare', 'pending'].includes(d.status) && (
-                              <Button size="sm" className="h-7 px-2 text-xs bg-amber-500 hover:bg-amber-600 text-white"
-onClick={() => apriPronta(d)}>
-                                <ClipboardCheck className="w-3 h-3 mr-1" />Pronta
-                              </Button>
-                            )}
-                            {['pronta', 'assigned', 'picked_up'].includes(d.status) && (
-                              <Button variant="outline" size="sm" className="h-7 px-2 text-xs"
-                                onClick={() => apriAssegna(d)}>
-                                <Truck className="w-3 h-3" />
-                              </Button>
-                            )}
-                            {['assigned', 'picked_up'].includes(d.status) && (
-                              <Button size="sm" className="h-7 px-2 text-xs bg-primary hover:bg-primary/90 text-primary-foreground"
-                                onClick={() => handleAdvanceStatus(d)}>
-                                <ChevronRight className="w-3 h-3 mr-1" />Avvia
-                              </Button>
-                            )}
-                            {d.status === 'in_transit' && (
-                              <Button size="sm" className="h-7 px-2 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
-                                onClick={() => handleAdvanceStatus(d)}>
-                                <CheckCircle2 className="w-3 h-3 mr-1" />Consegnata
-                              </Button>
-                            )}
-                            {puoAnnullare(d.status) && (
-                              <Button variant="outline" size="sm" className="h-7 px-2 text-xs text-destructive hover:text-destructive hover:bg-destructive/10"
-                                data-testid={`cancel-delivery-${d.delivery_id}`}
-                                onClick={() => handleCancel(d.delivery_id)}>
-                                <XCircle className="w-3 h-3" />
-                              </Button>
-                            )}
-                            {(
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-7 px-2 text-xs"
-                              data-testid={`print-label-${d.delivery_id}`}
-                              onClick={(event) => { event.stopPropagation(); printDeliveryLabel(d); }}
-                              title="Stampa etichetta"
-                            >
-                              <Printer className="w-3 h-3 mr-1" />Etichetta
-                            </Button>
-                          )}
-                          {puoRipristinare(d.status) && (
-                              <Button variant="outline" size="sm" className="h-7 px-2 text-xs"
-                                data-testid={`restore-delivery-${d.delivery_id}`}
-                                onClick={() => handleRestore(d.delivery_id)}>
-                                <RotateCcw className="w-3 h-3 mr-1" />Ripristina
-                              </Button>
-                            )}
-                          </div>
+                          <AzioniConsegna d={d} handlers={handlers} />
                         )}
                       </div>
                     </div>

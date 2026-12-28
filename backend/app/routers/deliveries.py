@@ -229,6 +229,8 @@ async def create_delivery(delivery: DeliveryCreate, user: dict = Depends(get_cur
         client_meta=getattr(delivery, "client_meta", None),
         external_ref=delivery.external_ref,
         imported_from=delivery.imported_from,
+        prodotti=delivery.prodotti,
+        etichette=delivery.etichette,
     )
     await db.deliveries.insert_one(delivery_data)
     await invalida_riepiloghi(user["user_id"])
@@ -396,6 +398,7 @@ async def update_delivery(delivery_id: str, update: DeliveryUpdate, user: dict =
         update_data.update(build_consegna_avvenuta(
             update.status, datetime.now(timezone.utc).isoformat(), delivery))
     if update.notes is not None: update_data["notes"] = update.notes
+    if update.etichette is not None: update_data["etichette"] = [str(e)[:60] for e in update.etichette]
     if getattr(update, "failure_reason", None) and update.status not in ("cancelled", "not_delivered"):
         update_data["failure_reason"] = update.failure_reason[:200]
     if update.payment_method is not None: update_data["payment_method"] = update.payment_method

@@ -5,7 +5,7 @@ import { API } from '@/lib/config';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCustomersQuery, useDeliveriesQuery, useDriversQuery } from '@/hooks/queries';
 import { fasceDellaFarmacia, FASCIA_PRIMA } from '@/lib/fasce';
-import { opzioniPulsante, dataConsegna, noteConsegna } from '@/lib/pulsanteMagico';
+import { opzioniPulsante, dataConsegna, righeProdotti } from '@/lib/pulsanteMagico';
 import { printDeliveryLabel } from '@/lib/printLabel';
 import AddressAutocomplete from '../components/AddressAutocomplete';
 import { useAuth } from '../contexts/AuthContext';
@@ -50,8 +50,8 @@ export default function QuickAddPage() {
     priority: 'normal',
     fascia: FASCIA_PRIMA.valore,
     giorno: 'oggi',
-    driver_id: '',
-    contenuto: searchParams.get('prodotti') || '',
+    driver_id: user?.settings?.default_driver_id || '',
+    contenuto: righeProdotti(searchParams.get('prodotti')).join('\n'),
   });
   const pezzi = searchParams.get('pezzi') || '';
   const daWinfarm = searchParams.get('origine') === 'winfarm';
@@ -217,7 +217,8 @@ export default function QuickAddPage() {
       const fascia = fasce.find((f) => f.valore === form.fascia);
       const payload = {
         customer_id: selectedCustomer.customer_id,
-        notes: noteConsegna({ note: form.notes, contenuto: form.contenuto, pezzi, conSacchetto: opzioni.farmaci }),
+        notes: form.notes.trim(),
+        prodotti: opzioni.farmaci ? righeProdotti(form.contenuto).join('\n') || null : null,
         amount: form.amount === '' ? null : amount,
         amount_given: form.amount_given === '' ? null : given,
         payment_method: form.payment_method,
@@ -230,17 +231,17 @@ export default function QuickAddPage() {
         imported_from: daWinfarm ? 'winfarm' : null,
       };
       const { data } = await axios.post(`${API}/deliveries`, payload, { withCredentials: true });
-      if (opzioni.etichetta) printDeliveryLabel({ ...payload, ...data, customer_name: selectedCustomer.name, customer_address: selectedCustomer.address, customer_phone: selectedCustomer.phone });
       setCreated({
         name: selectedCustomer.name,
         amount: amount || null,
         resto,
         quando: `${form.giorno === 'domani' ? 'Domani' : 'Oggi'} · ${fascia?.da ? `${fascia.da}–${fascia.a}` : 'prima possibile'}`,
+        etichetta: opzioni.etichetta
+          ? { ...payload, ...data, customer_name: selectedCustomer.name, customer_address: selectedCustomer.address, customer_phone: selectedCustomer.phone }
+          : null,
       });
-      setTimeout(() => {
-        try { window.close(); } catch { /* noop */ }
-        setTimeout(() => { if (!window.closed) window.location.href = '/deliveries'; }, 150);
-      }, 2500);
+      // Con l'etichetta la scheda aspetta: stampi oppure chiudi, decidi tu.
+      if (!opzioni.etichetta) setTimeout(chiudi, 2500);
     } catch (err) {
       const dettaglio = err.response?.data?.detail;
       toast.error(typeof dettaglio === 'string' ? dettaglio : dettaglio?.motivo || 'Errore creazione consegna');
@@ -248,10 +249,15 @@ export default function QuickAddPage() {
     setCreating(false);
   };
 
+  const chiudi = () => {
+    try { window.close(); } catch { /* noop */ }
+    setTimeout(() => { if (!window.closed) window.location.href = '/deliveries'; }, 150);
+  };
+
   const reset = () => {
     setCreated(null);
     setSelectedCustomer(null);
-    setForm({ notes: '', amount: '', amount_given: '', payment_method: 'cash', priority: 'normal', fascia: FASCIA_PRIMA.valore, giorno: 'oggi', driver_id: '', contenuto: '' });
+    setForm({ notes: '', amount: '', amount_given: '', payment_method: 'cash', priority: 'normal', fascia: FASCIA_PRIMA.valore, giorno: 'oggi', driver_id: user?.settings?.default_driver_id || '', contenuto: '' });
   };
 
   if (created) {
@@ -263,8 +269,15 @@ export default function QuickAddPage() {
         <p className="text-sm font-medium" data-testid="qa-creata-quando">{created.quando}</p>
         {created.amount != null && <p className="text-2xl font-bold tabular-nums">€ {created.amount.toFixed(2).replace('.', ',')}</p>}
         {created.resto != null && <p className="text-sm">Resto: <span className="font-bold text-primary">€ {created.resto.toFixed(2).replace('.', ',')}</span></p>}
-        <p className="text-xs text-muted-foreground">Chiusura automatica…</p>
-        <Button variant="outline" size="sm" onClick={reset}>Nuova consegna</Button>
+        {created.etichetta ? (
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => printDeliveryLabel(created.etichetta)} data-testid="qa-stampa-etichetta">Stampa etichetta</Button>
+            <Button autoFocus onClick={chiudi} data-testid="qa-chiudi">Chiudi</Button>
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">Chiusura automatica…</p>
+        )}
+        <Button variant="ghost" size="sm" onClick={reset}>Nuova consegna</Button>
       </div>
     );
   }
@@ -492,10 +505,16 @@ export default function QuickAddPage() {
               </select>
             )}
             {opzioni.farmaci && (
-              <div className="flex items-center gap-2">
-                <Input className="h-9" placeholder="Farmaci nel sacchetto" value={form.contenuto} data-testid="qa-contenuto"
-                  onChange={(e) => setForm({ ...form, contenuto: e.target.value })} />
-                {pezzi && <span className="shrink-0 rounded-md bg-secondary px-2 py-1 text-xs font-medium" data-testid="qa-pezzi">{pezzi} pz</span>}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <Label className="text-[11px] text-muted-foreground">Farmaci nel sacchetto, uno per riga</Label>
+                  {pezzi && <span className="rounded-md bg-secondary px-1.5 py-0.5 text-[11px] font-medium" data-testid="qa-pezzi">{pezzi} pz</span>}
+                </div>
+                <textarea value={form.contenuto} data-testid="qa-contenuto"
+                  rows={Math.min(Math.max(righeProdotti(form.contenuto).length, 1) + 1, 6)}
+                  onChange={(e) => setForm({ ...form, contenuto: e.target.value })}
+                  onKeyDown={(e) => { if (e.key === 'Enter') e.stopPropagation(); }}
+                  className="w-full resize-none rounded-md border bg-background px-2 py-1.5 text-xs leading-5" />
               </div>
             )}
             <Input className="h-9" placeholder="Note per il fattorino (citofono, piano…)" value={form.notes} data-testid="qa-note"

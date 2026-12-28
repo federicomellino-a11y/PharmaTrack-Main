@@ -9,9 +9,6 @@ import { Badge } from '../../components/ui/badge';
 import { Download, Monitor, Loader2, RefreshCw, CircleDot } from 'lucide-react';
 import { toast } from 'sonner';
 import { API } from '@/lib/config';
-import VenditeOggi from '../../components/integrazioni/VenditeOggi';
-import { opzioniPulsante } from '@/lib/pulsanteMagico';
-import { useAuth } from '../../contexts/AuthContext';
 
 const formatWhen = (iso) => {
   if (!iso) return 'mai';
@@ -37,23 +34,12 @@ async function scaricaFile(percorso, nomeFile, tipo) {
   window.URL.revokeObjectURL(url);
 }
 
-function Metrica({ etichetta, valore, sotto }) {
-  return (
-    <div>
-      <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{etichetta}</p>
-      <p className="text-sm font-semibold mt-0.5">{valore}</p>
-      {sotto && <p className="text-[11px] text-muted-foreground leading-tight">{sotto}</p>}
-    </div>
-  );
-}
-
 export default function IntegrationsPage() {
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [downloadingTray, setDownloadingTray] = useState(false);
 
   const queryClient = useQueryClient();
-  const { user } = useAuth();
   const { data: winfarmData, isLoading: winfarmLoading } = useWinfarmStatusQuery();
   useEffect(() => {
     setStatus(winfarmData || null);
@@ -133,15 +119,6 @@ export default function IntegrationsPage() {
                 </Button>
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-3 pt-3 border-t border-border/60">
-              <Metrica etichetta="Oggi" valore={status?.imports_today ?? 0} sotto="importate" />
-              <Metrica etichetta="In totale" valore={status?.imports_total ?? 0} sotto="da sempre" />
-              <Metrica
-                etichetta="Programma"
-                valore={vivo ? 'vivo' : 'silenzioso'}
-                sotto={vivo ? `vers. ${status?.bridge_version || '—'}` : 'nessun battito'}
-              />
-            </div>
           </CardContent>
         </Card>}
 
@@ -193,7 +170,6 @@ export default function IntegrationsPage() {
           </CardContent>
         </Card>
 
-        {opzioniPulsante(user).vendite_oggi && <VenditeOggi />}
       </div>
     </Layout>
   );

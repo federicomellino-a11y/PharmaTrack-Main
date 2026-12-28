@@ -5,6 +5,7 @@ import { ListSkeleton } from '../../components/Skeletons';
 import axios from 'axios';
 import { API } from '@/lib/config';
 import { fasciaDi, fasceDellaFarmacia } from '@/lib/fasce';
+import { etichetteDellaFarmacia } from '@/lib/etichetteConsegna';
 import { dataConsegnaPredefinita } from '@/lib/giorniConsegna';
 import BarraConsegne from '../../components/deliveries/BarraConsegne';
 import ListaConsegne from '../../components/deliveries/ListaConsegne';
@@ -60,6 +61,7 @@ export default function DeliveriesPage() {
   // Le fasce sono quelle della farmacia (Impostazioni > Consegne), non piu' una
   // lista uguale per tutti.
   const fasce = useMemo(() => fasceDellaFarmacia(user), [user]);
+  const etichette = useMemo(() => etichetteDellaFarmacia(user?.settings), [user]);
   const fasciaIniziale = useMemo(() => {
     const scelta = user?.settings?.fascia_predefinita;
     return fasce.find((fascia) => fascia.valore === scelta) || fasce[0];
@@ -281,6 +283,7 @@ export default function DeliveriesPage() {
     try {
       await axios.put(`${API}/deliveries/${selectedDelivery.delivery_id}`, {
         notes: form.notes,
+        etichette: form.etichette || [],
         payment_method: form.payment_method,
         amount: normalizeMoney(form.amount),
         amount_given: normalizeMoney(form.amount_given),
@@ -312,6 +315,7 @@ export default function DeliveriesPage() {
         payment_method: form.payment_method,
         amount: normalizeMoney(form.amount),
         amount_given: normalizeMoney(form.amount_given),
+        ...(form.driver_id && form.driver_id !== selectedDelivery.driver_id ? { driver_id: form.driver_id } : {}),
       }, { withCredentials: true });
       toast.success('Consegna segnata come pronta');
       setProntaDialogOpen(false);
@@ -362,14 +366,15 @@ export default function DeliveriesPage() {
   // markup della riga, il che rendeva impossibile leggerla senza la pagina.
   const apriModifica = (delivery) => {
     setSelectedDelivery(delivery);
-    setForm({ ...form, notes: delivery.notes || '', payment_method: delivery.payment_method || 'cash', amount: delivery.amount || '', amount_given: delivery.amount_given || '', scheduled_date: delivery.scheduled_date || '', scheduled_time: delivery.scheduled_time || '', slot_to: delivery.slot_to || null, status: delivery.status || null, force_reason: '' });
+    setForm({ ...form, notes: delivery.notes || '', etichette: delivery.etichette || [], payment_method: delivery.payment_method || 'cash', amount: delivery.amount || '', amount_given: delivery.amount_given || '', scheduled_date: delivery.scheduled_date || '', scheduled_time: delivery.scheduled_time || '', slot_to: delivery.slot_to || null, status: delivery.status || null, force_reason: '' });
     setFasciaScelta((fasciaDi(delivery.scheduled_time, delivery.slot_to) || { valore: 'subito' }).valore);
     setEditDialogOpen(true);
   };
 
   const apriPronta = (delivery) => {
     setSelectedDelivery(delivery);
-    setForm({ ...form, payment_method: delivery.payment_method || 'cash', amount: delivery.amount || '', amount_given: delivery.amount_given || '' });
+    const predefinito = safeDrivers.find((d) => d.driver_id === user?.settings?.default_driver_id && d.is_active);
+    setForm({ ...form, payment_method: delivery.payment_method || 'cash', amount: delivery.amount || '', amount_given: delivery.amount_given || '', driver_id: delivery.driver_id || predefinito?.driver_id || '' });
     setProntaDialogOpen(true);
   };
 
@@ -462,6 +467,7 @@ export default function DeliveriesPage() {
           scheda={activeTab}
           listIsCapped={listIsCapped}
           fattorini={safeDrivers}
+          etichette={etichette}
           onNuova={() => { resetForm(); dialogOpenedAtRef.current = Date.now(); setDialogOpen(true); }}
           gestori={{
             handleConfirmPayment: confermaIncasso,
@@ -482,6 +488,7 @@ export default function DeliveriesPage() {
         modulo={modulo}
         {...{
         fasce,
+        etichette,
         activeCustomerIndex,
         applicaFascia,
         customerDropdownOpen,
@@ -508,6 +515,7 @@ export default function DeliveriesPage() {
         modulo={modulo}
         {...{
         handleMarkPronta,
+        fattorini: safeDrivers,
         prontaDialogOpen,
         resetForm,
         setProntaDialogOpen,
@@ -520,6 +528,7 @@ export default function DeliveriesPage() {
         modulo={modulo}
         {...{
         editDialogOpen,
+        etichette,
         handleEdit,
         setEditDialogOpen,
         }}

@@ -14,6 +14,8 @@ import FunzioniCard from '../../components/settings/FunzioniCard';
 import MenuCard from '../../components/settings/MenuCard';
 import PreferenzeCard from '../../components/settings/PreferenzeCard';
 import PulsanteMagicoCard from '../../components/settings/PulsanteMagicoCard';
+import EtichetteConsegnaCard from '../../components/settings/EtichetteConsegnaCard';
+import { etichetteDellaFarmacia } from '../../lib/etichetteConsegna';
 import { opzioniPulsante } from '../../lib/pulsanteMagico';
 import { FASCE_PREDEFINITE, FASCIA_PRIMA, normalizzaFasce } from '../../lib/fasce';
 import { funzioniDellaFarmacia } from '../../lib/funzioniFarmacia';
@@ -85,6 +87,7 @@ const buildSettingsData = (user) => {
     pulsante: opzioniPulsante({ settings: salvate }),
     dimensione_testo: salvate.dimensione_testo || 'normale',
     ordine_menu: Array.isArray(salvate.ordine_menu) ? salvate.ordine_menu : [],
+    etichette_consegna: etichetteDellaFarmacia(salvate).map((et) => ({ ...et })),
   };
 };
 
@@ -158,6 +161,7 @@ export default function SettingsPage() {
       fasce: controlloFasce.fasce,
       giorni_consegna: giorniConsegnati(settings),
       taglio_ordini: taglioOrdini(settings),
+      etichette_consegna: settings.etichette_consegna.map((et) => ({ ...et, nome: et.nome.trim() })),
     };
 
     const payload = {
@@ -312,6 +316,12 @@ export default function SettingsPage() {
 
           <TabsContent value="consegne" className="space-y-6 mt-4">
             <OrariConsegnaCard
+              onSalva={handleSubmit}
+              saving={saving}
+              setSettings={setSettings}
+              settings={settings}
+            />
+            <EtichetteConsegnaCard
               onSalva={handleSubmit}
               saving={saving}
               setSettings={setSettings}

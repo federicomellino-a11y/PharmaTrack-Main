@@ -15,6 +15,7 @@ export default function ListaConsegne({
   scheda = 'active',
   listIsCapped = false,
   fattorini = [],
+  etichette = [],
   gestori = {},
   onNuova,
 }) {
@@ -46,6 +47,7 @@ export default function ListaConsegne({
           key={d.delivery_id}
           d={d}
           drivers={fattorini}
+          etichette={etichette}
           inRitardo={consegnaInRitardo}
           handlers={gestori}
         />

@@ -299,6 +299,15 @@ export default function DriverDeliveryDetail() {
                 </div>
               </div>
 
+              {delivery.prodotti && (
+                <div className="p-3 rounded-lg bg-zinc-800/50" data-testid="driver-prodotti">
+                  <p className="text-sm text-zinc-400 mb-1">Farmaci nel sacchetto</p>
+                  <ul className="text-white text-sm space-y-0.5">
+                    {delivery.prodotti.split('\n').filter(Boolean).map((riga, i) => <li key={i}>{riga}</li>)}
+                  </ul>
+                </div>
+              )}
+
               {delivery.notes && (
                 <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
                   <p className="text-sm text-amber-400">Note: {delivery.notes}</p>

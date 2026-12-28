@@ -7,18 +7,22 @@ import { Textarea } from '../ui/textarea';
 import { FASCE, testoFasciaBreve } from '@/lib/fasce';
 import { avvisoConsegnaAperta } from '@/lib/consegneAperte';
 import { formatCurrency } from '@/lib/format';
-import { Package, Plus, Search, User, XCircle } from 'lucide-react';
+import { ChevronDown, Package, Plus, Search, User, XCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import EtichetteSelettore from './EtichetteSelettore';
 
 /* Creazione di una consegna (fase 1: cliente e note).
 
    Estratto da Deliveries.jsx: stava nella stessa pagina della lista e degli altri
    quattro dialoghi. Riceve dallo stato della pagina solo cio' che usa.
 */
-export default function CreaConsegnaDialog({ consegneAperte = [], fasce = FASCE, modulo, activeCustomerIndex, applicaFascia, customerDropdownOpen, customerInputRef, customerSearchTerm, dialogCustomers, dialogOpen, frequentCustomers, handleCreate, openCreateCustomer, resetForm, selectCustomer, selectedCustomer, setActiveCustomerIndex, setCustomerDropdownOpen, setCustomerSearchTerm, setDialogOpen }) {
+export default function CreaConsegnaDialog({ consegneAperte = [], etichette = [], fasce = FASCE, modulo, activeCustomerIndex, applicaFascia, customerDropdownOpen, customerInputRef, customerSearchTerm, dialogCustomers, dialogOpen, frequentCustomers, handleCreate, openCreateCustomer, resetForm, selectCustomer, selectedCustomer, setActiveCustomerIndex, setCustomerDropdownOpen, setCustomerSearchTerm, setDialogOpen }) {
   const { form, setForm, fasciaScelta, change_due } = modulo;
   // Un cliente che ha gia' una consegna in corso: si dice mentre si compila,
   // non dopo, quando il server risponde 409.
   const avviso = avvisoConsegnaAperta(consegneAperte);
+  const [aggiuntiviAperti, setAggiuntiviAperti] = useState(false);
+  useEffect(() => { if (!dialogOpen) setAggiuntiviAperti(false); }, [dialogOpen]);
 
 
 
@@ -135,23 +139,6 @@ export default function CreaConsegnaDialog({ consegneAperte = [], fasce = FASCE,
               )}
             </div>
 
-            <div className="form-group space-y-2">
-              <Label>Priorità</Label>
-              <button type="button"
-                onClick={() => setForm({ ...form, priority: form.priority === 'urgent' ? 'normal' : 'urgent' })}
-                className={`flex items-center gap-2 h-9 px-3 rounded-lg border text-xs font-medium transition-colors ${
-                  form.priority === 'urgent'
-                    ? 'border-destructive bg-destructive/10 text-destructive'
-                    : 'border-border text-muted-foreground hover:bg-accent'
-                }`}
-                data-testid="priority-urgent-toggle">
-                <span className="w-2 h-2 rounded-full bg-red-500" />
-                {form.priority === 'urgent' ? 'Urgente' : 'Segna come urgente'}
-              </button>
-            </div>
-
-
-
             <div className="grid grid-cols-2 gap-3">
               <div className="form-group">
                 <Label>Data programmata</Label>
@@ -186,6 +173,37 @@ export default function CreaConsegnaDialog({ consegneAperte = [], fasce = FASCE,
               </div>
             )}
 
+            <div className="form-group space-y-2">
+              <Label>Note / Farmaci</Label>
+              <Textarea placeholder="Es: Augmentin 1g, Tachipirina 1000..." value={form.notes}
+                onChange={e => setForm({...form, notes: e.target.value})} className="min-h-[80px]" />
+              <EtichetteSelettore etichette={etichette} scelte={form.etichette || []}
+                onCambia={(scelte) => setForm(f => ({ ...f, etichette: scelte }))} />
+            </div>
+
+            <div className="rounded-xl border border-border">
+              <button type="button" onClick={() => setAggiuntiviAperti(v => !v)} aria-expanded={aggiuntiviAperti}
+                className="flex w-full items-center justify-between px-3 h-10 text-sm font-medium hover:bg-accent/50 rounded-xl transition-colors"
+                data-testid="dati-aggiuntivi-toggle">
+                Dati aggiuntivi
+                <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform ${aggiuntiviAperti ? 'rotate-180' : ''}`} />
+              </button>
+              {aggiuntiviAperti && (
+              <div className="space-y-4 px-3 pb-3 pt-1" data-testid="dati-aggiuntivi">
+            <div className="form-group space-y-2">
+              <Label>Priorità</Label>
+              <button type="button"
+                onClick={() => setForm({ ...form, priority: form.priority === 'urgent' ? 'normal' : 'urgent' })}
+                className={`flex items-center gap-2 h-9 px-3 rounded-lg border text-xs font-medium transition-colors ${
+                  form.priority === 'urgent'
+                    ? 'border-destructive bg-destructive/10 text-destructive'
+                    : 'border-border text-muted-foreground hover:bg-accent'
+                }`}
+                data-testid="priority-urgent-toggle">
+                <span className="w-2 h-2 rounded-full bg-red-500" />
+                {form.priority === 'urgent' ? 'Urgente' : 'Segna come urgente'}
+              </button>
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="form-group">
                 <Label>Importo (€) — opzionale</Label>
@@ -215,24 +233,11 @@ export default function CreaConsegnaDialog({ consegneAperte = [], fasce = FASCE,
                 {change_due >= 0 ? `Resto: ${formatCurrency(change_due)}` : 'Il pagato con deve coprire l’importo'}
               </p>
             )}
-            <div className="form-group">
-              <Label>Note / Farmaci</Label>
-              <Textarea placeholder="Es: Augmentin 1g, Tachipirina 1000..." value={form.notes}
-                onChange={e => setForm({...form, notes: e.target.value})} className="min-h-[80px]" />
-              <div className="flex flex-wrap gap-1.5">
-                {['Ritirare ricetta', 'Chiamare all\'arrivo', 'Solo pomeriggio', 'Frigorifero', 'Lasciare al portiere'].map(chip => (
-                  <button key={chip} type="button"
-                    onClick={() => setForm(f => ({ ...f, notes: f.notes ? `${f.notes}, ${chip}` : chip }))}
-                    className="px-2 h-7 rounded-full border border-border text-xs text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                    data-testid="note-chip">
-                    + {chip}
-                  </button>
-                ))}
               </div>
+              )}
             </div>
 
-
-            <DialogFooter className="gap-2">
+            <DialogFooter className="gap-2 sticky bottom-0 -mx-6 -mb-6 px-6 py-3 bg-background border-t border-border">
               <Button type="button" variant="outline" onClick={() => { setDialogOpen(false); resetForm(); }}>
                 Annulla
               </Button>
