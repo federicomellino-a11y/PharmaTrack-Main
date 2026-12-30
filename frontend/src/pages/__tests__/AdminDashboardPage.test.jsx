@@ -61,10 +61,11 @@ describe('AdminDashboardPage', () => {
     expect(screen.getByText('Console super admin')).toBeTruthy();
   });
 
-  it('mostra lo spinner finche' + "'" + ' la prima lettura non risponde', () => {
+  it('mostra il caricamento finche' + "'" + ' la prima lettura non risponde', () => {
     useAdminOverviewQuery.mockReturnValue({ data: undefined, isLoading: true, isFetching: true, error: null });
     render(<AdminDashboardPage />);
     expect(screen.queryByText('Console super admin')).toBeNull();
-    expect(document.querySelector('.spinner')).toBeTruthy();
+    // Lo stato di caricamento è quello condiviso, non uno spinner a parte.
+    expect(screen.getByTestId('stato-caricamento')).toBeTruthy();
   });
 });

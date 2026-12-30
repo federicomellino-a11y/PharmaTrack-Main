@@ -40,7 +40,6 @@ def costruisci_consegna(
     client_meta=None,
     external_ref=None,
     imported_from=None,
-    prodotti=None,
     etichette=None,
     adesso=None,
 ) -> dict:
@@ -87,7 +86,6 @@ def costruisci_consegna(
         "client_meta": client_meta or None,
         "external_ref": external_ref or None,
         "imported_from": imported_from or None,
-        "prodotti": (prodotti or "").strip() or None,
         "etichette": [str(e)[:60] for e in (etichette or [])],
     }
     return consegna

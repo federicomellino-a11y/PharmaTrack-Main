@@ -1,3 +1,4 @@
+import React from 'react';
 import { puoAnnullare } from '@/lib/deliveryActions';
 import { printDeliveryLabel } from '@/lib/printLabel';
 import { Button } from '../ui/button';

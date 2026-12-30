@@ -215,6 +215,29 @@ def test_accessibilita_non_confonde_i_pulsanti_con_il_cliente():
     assert esito["intestazione"]["numero_cliente"] == "217"
 
 
+def test_accessibilita_senza_cliente_ma_con_totale_e_una_vendita_da_completare():
+    """3/12: in Winfarm spesso nessuno seleziona il cliente.
+
+    La consegna non si puo' creare (l'indirizzo viene dall'anagrafica del
+    cliente), ma importo e prodotti si leggono lo stesso: la scheda si apre
+    gia' compilata e il cliente lo sceglie la farmacia.
+    """
+    controlli = ["Vendita Aperta", "Cliente Aperto", "14,90", "Totale Pezzi 2"]
+    esito = estrai_vendita_da_controlli(controlli)
+    assert esito["campi"]["cliente"] is None
+    assert esito["campi"]["importo"] == 14.90
+    assert esito["utilizzabile"] is False
+    assert esito["cliente_da_scegliere"] is True
+
+
+def test_accessibilita_con_cliente_non_chiede_di_sceglierlo():
+    esito = estrai_vendita_da_controlli(
+        ["Cliente MELLINO FEDERICO [ NV 175 ]", "14,90", "Vendita Aperta"])
+    assert esito["campi"]["cliente"] == "MELLINO FEDERICO"
+    assert esito["utilizzabile"] is True
+    assert esito["cliente_da_scegliere"] is False
+
+
 def test_accessibilita_ignora_i_prezzi_di_costo():
     """I costi portano il simbolo € e le percentuali il %: non sono il totale."""
     controlli = ["9,70 €", "28,41 %", "0,00", "14,90", "0,00"]
@@ -259,7 +282,70 @@ def test_prodotti_letti_dalla_griglia():
     assert testo_prodotti(prodotti) == "CARDIOASPIRIN*30CPR GAST 100MG; 2x TACHIPIRINA*20CPR 1000MG"
 
 
-def test_prodotti_senza_griglia_o_con_dati_rotti():
+def test_prodotti_con_dati_rotti_non_esplodono():
     from app.core.winfarm_parse import prodotti_da_parole
     assert prodotti_da_parole(None) == []
-    assert prodotti_da_parole([{"t": "ciao"}, "x", _p("CARDIOASPIRIN", 20, 160)]) == []
+    assert prodotti_da_parole(["x", {"t": "ciao"}, {"t": "y", "x": 1}]) == []
+    # Una parola sola con le coordinate buone e' comunque un prodotto letto:
+    # meglio un nome senza quantita' che una vendita senza niente.
+    assert prodotti_da_parole([_p("CARDIOASPIRIN", 20, 160)]) == [{"nome": "CARDIOASPIRIN", "quantita": None}]
+
+
+def test_prodotti_tutte_le_righe_della_vendita():
+    """Una vendita con cinque farmaci deve arrivare con cinque voci, non con una."""
+    from app.core.winfarm_parse import prodotti_da_parole
+    nomi = ["TAVEGIL*20CPR", "OKI*30CPR", "AULIN*30CPR 100MG", "MOMENT*24CPR 200MG", "ENTEROGERMINA*10FL"]
+    parole = [_p("Descrizione", 213, 128, 92, 18), _p("Cl.", 527, 128, 22, 18),
+              _p("Q.tà", 694, 128, 34, 18), _p("Totale", 1354, 128, 50, 18)]
+    for indice, nome in enumerate(nomi):
+        y = 160 + indice * 40
+        parole += [_p(nome, 20, y, 240), _p("A", 528, y, 16), _p("1", 724, y, 10), _p("5,90", 1395, y, 48)]
+    parole.append(_p("Segnalazioni", 470, 486, 120))
+    letti = prodotti_da_parole(parole)
+    assert [p["nome"] for p in letti] == nomi
+    assert all(p["quantita"] == 1 for p in letti)
+
+
+def test_prodotti_senza_intestazione_leggono_lo_stesso_le_righe():
+    """Se l'OCR si mangia la testata "Descrizione" i nomi non devono sparire."""
+    from app.core.winfarm_parse import prodotti_da_parole
+    prodotti = prodotti_da_parole([p for p in PAROLE_VENDITA if p["t"] != "Descrizione"])
+    assert [p["nome"] for p in prodotti] == ["CARDIOASPIRIN*30CPR GAST 100MG", "TACHIPIRINA*20CPR 1000MG"]
+
+
+def test_prodotti_righe_ripetute_e_intestazioni_non_contano():
+    from app.core.winfarm_parse import prodotti_da_parole
+    righe = [_p("Descrizione", 213, 128, 92, 18), _p("Cl.", 527, 128, 22, 18), _p("Cat.", 588, 128, 30, 18)]
+    for y in (160, 200):  # lo stesso prodotto letto due volte dall'OCR
+        righe += [_p("TAVEGIL*20CPR", 20, y, 240), _p("A", 528, y, 16), _p("1", 724, y, 10)]
+    assert prodotti_da_parole(righe) == [{"nome": "TAVEGIL*20CPR", "quantita": 1}]
+
+
+def test_prodotti_colonne_e_pannelli_non_diventano_prodotti():
+    """Il caso vero del 3/12: "ATETRAGEN CPR; Info; 2x Giac.; Scorte".
+
+    Intorno alla griglia ci sono colonne (Info, Giac., Scorte) che l'OCR legge
+    come parole isolate: da sole in una riga diventavano prodotti.
+    """
+    from app.core.winfarm_parse import prodotti_da_parole
+    parole = [
+        _p("Descrizione", 213, 128, 92, 18), _p("Info", 1000, 128, 30, 18),
+        _p("Cl.", 527, 128, 22, 18), _p("Q.tà", 694, 128, 34, 18),
+        _p("ATETRAGEN", 20, 160, 120), _p("CPR", 148, 160, 40),
+        _p("A", 528, 160, 16), _p("1", 724, 160, 10),
+        # pannello laterale, righe sue
+        _p("Info", 1000, 160, 30, 18),
+        _p("Giac.", 1000, 200, 40, 18), _p("2", 1044, 200, 10, 18),
+        _p("Scorte", 1000, 240, 50, 18),
+    ]
+    prodotti = prodotti_da_parole(parole)
+    assert [p["nome"] for p in prodotti] == ["ATETRAGEN CPR"]
+    assert prodotti[0]["quantita"] == 1
+
+
+def test_testo_prodotti_non_taglia_un_nome_a_meta():
+    from app.core.winfarm_parse import testo_prodotti
+    prodotti = [{"nome": "FARMACO" + str(i) + "*" + "X" * 40, "quantita": 1} for i in range(20)]
+    testo = testo_prodotti(prodotti)
+    assert len(testo) <= 400
+    assert testo.endswith(prodotti[len(testo.split("; ")) - 1]["nome"])

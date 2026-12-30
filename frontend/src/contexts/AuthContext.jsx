@@ -72,7 +72,10 @@ export const AuthProvider = ({ children }) => {
 
   const register = async (email, password, name, pharmacyName, pharmacyAddress, pharmacyPhone, pharmacyLat = null, pharmacyLng = null) => {
     const response = await axios.post(`${API}/auth/register`, { email, password, name, pharmacy_name: pharmacyName, pharmacy_address: pharmacyAddress, pharmacy_phone: pharmacyPhone, pharmacy_lat: pharmacyLat, pharmacy_lng: pharmacyLng }, { withCredentials: true });
-    setUser(response.data);
+    // Con la verifica vera l'indirizzo va confermato prima di entrare: in quel
+    // caso il server non apre la sessione e non c'e' nessun utente da salvare.
+    if (response.data?.verifica_richiesta) return response.data;
+    setUser(response.data?.utente || response.data);
     return response.data;
   };
 

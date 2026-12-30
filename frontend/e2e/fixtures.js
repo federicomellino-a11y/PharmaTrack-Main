@@ -64,6 +64,38 @@ export const statistics = {
   drivers: { active: 1, total: 1 },
   revenue: { today: 25, week: 120, month: 480 },
   priority: { low: 0, normal: 1, high: 0, urgent: 0 },
+  // Ieri serve al confronto nei numeri in alto ("+2 su ieri").
+  ieri: { deliveries: 2, delivered: 1, money: 18.5 },
+  // Il grafico ha tre periodi: settimana, mese, anno.
+  andamento: {
+    settimanale: [
+      { date: '2026-12-01', day: 'lun', label: '01/12', completed: 2 },
+      { date: '2026-12-02', day: 'mar', label: '02/12', completed: 4 },
+      { date: '2026-12-03', day: 'mer', label: '03/12', completed: 1 },
+      { date: '2026-12-04', day: 'gio', label: '04/12', completed: 5 },
+      { date: '2026-12-05', day: 'ven', label: '05/12', completed: 3 },
+      { date: '2026-12-06', day: 'sab', label: '06/12', completed: 1 },
+      { date: '2026-12-07', day: 'dom', label: '07/12', completed: 3 },
+    ],
+    mensile: [
+      { date: '2026-11-08', day: 'dom', label: '08/11', completed: 1 },
+      { date: '2026-12-07', day: 'dom', label: '07/12', completed: 3 },
+    ],
+    annuale: [
+      { date: '2026-01', day: 'Jan', label: '01/26', completed: 12 },
+      { date: '2026-12', day: 'Dec', label: '12/26', completed: 34 },
+    ],
+  },
+  // La settimana alimenta il grafico con la linea della media.
+  weekly: [
+    { date: '2026-12-01', day: 'lun', total: 3, completed: 2 },
+    { date: '2026-12-02', day: 'mar', total: 5, completed: 4 },
+    { date: '2026-12-03', day: 'mer', total: 2, completed: 1 },
+    { date: '2026-12-04', day: 'gio', total: 6, completed: 5 },
+    { date: '2026-12-05', day: 'ven', total: 4, completed: 3 },
+    { date: '2026-12-06', day: 'sab', total: 1, completed: 1 },
+    { date: '2026-12-07', day: 'dom', total: 4, completed: 3 },
+  ],
 };
 
 export const shift = {

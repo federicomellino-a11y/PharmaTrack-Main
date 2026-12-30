@@ -5,10 +5,12 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card';
-import { Eye, EyeOff, AlertCircle, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, AlertCircle, Loader2, MailCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import AddressAutocomplete from '../components/AddressAutocomplete';
 import { isGoogleConfigured, loadGoogleSignIn, setGoogleCredentialCallback, promptGoogleSignIn } from '@/lib/googleAuth';
+import { API } from '@/lib/config';
+import axios from 'axios';
 
 function FormField({ id, label, type = 'text', placeholder, value, error, required, showToggle, show, onToggle, onChange, autoComplete }) {
   return (
@@ -75,13 +77,17 @@ function GoogleSignInButton({ onCredential, label = 'Continua con Google' }) {
 }
 
 export default function RegisterPage() {
-  const { user, register, login, loginWithGoogle } = useAuth();
+  const { user, register, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: '', pharmacyName: '', pharmacyAddress: '', pharmacyPhone: '', pharmacyLat: null, pharmacyLng: null, email: '', password: '', confirmPassword: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
+  // Dopo la registrazione l'indirizzo va confermato: qui si tiene l'email a cui
+  // e' stato mandato il link, per mostrare la schermata "controlla la posta".
+  const [inAttesaDiConferma, setInAttesaDiConferma] = useState(null);
+  const [reinviata, setReinviata] = useState(false);
 
   useEffect(() => { if (user) navigate('/dashboard'); }, [user, navigate]);
 
@@ -101,17 +107,14 @@ export default function RegisterPage() {
 
     setSubmitting(true);
     try {
-      await register(form.email, form.password, form.name, form.pharmacyName, form.pharmacyAddress, form.pharmacyPhone, form.pharmacyLat, form.pharmacyLng);
+      const esito = await register(form.email, form.password, form.name, form.pharmacyName, form.pharmacyAddress, form.pharmacyPhone, form.pharmacyLat, form.pharmacyLng);
+      if (esito?.verifica_richiesta) {
+        // L'account esiste, ma si entra dopo aver cliccato il link nell'email.
+        setInAttesaDiConferma(esito?.utente?.email || form.email);
+        return;
+      }
       navigate('/dashboard');
     } catch (err) {
-      try {
-        await login(form.email, form.password);
-        navigate('/dashboard');
-        return;
-      } catch {
-        // Il login di ripiego e' fallito: mostriamo l'errore della
-        // registrazione, che e' quello che l'utente deve leggere.
-      }
       const msg = err.response?.data?.detail;
       if (msg === 'Email già registrata') {
         setErrors({ email: 'Questa email è già registrata' });
@@ -131,6 +134,59 @@ export default function RegisterPage() {
       toast.error(err.response?.data?.detail || 'Accesso con Google fallito');
     }
   }, [loginWithGoogle, navigate]);
+
+  // L'account e' creato ma l'indirizzo non e' ancora confermato: si entra dopo
+  // aver cliccato il link. Da qui si puo' chiedere di rimandarlo.
+  if (inAttesaDiConferma) {
+    const rimanda = async () => {
+      setSubmitting(true);
+      try {
+        await axios.post(`${API}/auth/resend-verification`, { email: inAttesaDiConferma });
+        setReinviata(true);
+        toast.success('Email rimandata');
+      } catch {
+        toast.error('Non riesco a rimandare l\'email. Riprova tra poco.');
+      } finally {
+        setSubmitting(false);
+      }
+    };
+    return (
+      <div className="min-h-screen bg-background flex flex-col">
+        <header className="p-4">
+          <Link to="/" className="flex items-center gap-2 text-muted-foreground hover:text-foreground w-fit">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+            <span className="text-sm">Torna alla home</span>
+          </Link>
+        </header>
+        <div className="flex-1 flex items-center justify-center px-4 py-8">
+          <Card className="w-full max-w-md shadow-lg" data-testid="registrazione-conferma-email">
+            <CardHeader className="text-center">
+              <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10">
+                <MailCheck className="h-7 w-7 text-primary" />
+              </div>
+              <CardTitle className="text-xl">Controlla la posta</CardTitle>
+              <CardDescription>
+                Account creato. Abbiamo mandato il link di conferma a <b className="text-foreground">{inAttesaDiConferma}</b>.
+                Clicca quel link per entrare: senza conferma l'accesso resta chiuso.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <Button className="w-full" onClick={() => navigate('/login')} data-testid="vai-al-login">
+                Ho confermato, accedi
+              </Button>
+              <Button variant="outline" className="w-full gap-2" onClick={rimanda} disabled={submitting} data-testid="rimanda-verifica">
+                {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                {reinviata ? 'Rimanda di nuovo' : 'Non l\'ho ricevuta: rimandala'}
+              </Button>
+              <p className="text-xs text-muted-foreground text-center">
+                Il link scade dopo 24 ore. Guarda anche nello spam.
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background flex flex-col">

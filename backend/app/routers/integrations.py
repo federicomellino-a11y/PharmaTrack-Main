@@ -1,14 +1,20 @@
+import io
+import json
 import os
 import re
 import uuid
 import secrets
+import zipfile
 import logging
+from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, HTTPException, Depends, Request, Response
 
 from app.core.database import db
 from app.core.websocket import manager
 from app.core.delivery_creation import costruisci_consegna
+from app.core.funzioni_pro import richiedi_pro, verifica_funzione
+from app.core.piani import piano_corrente
 from app.core.security import (
     get_current_user,
 )
@@ -16,6 +22,7 @@ from app.core.notifications import (
     create_notification_internal,
 )
 from app.core.winfarm_tray import VERSIONE_PULSANTE, con_bom, render_tray_script
+from app.core.winfarm_lettore import script_lettore
 from app.core.winfarm_parse import estrai_vendita, estrai_vendita_da_controlli, prodotti_da_parole, testo_prodotti
 
 logger = logging.getLogger(__name__)
@@ -32,6 +39,22 @@ PAGAMENTI = {
     "carta di credito": "pos", "elettronico": "pos", "elettronica": "pos",
     "other": "other", "altro": "other",
 }
+
+
+def _blocca_se_integrazioni_chiuse(pharmacy: dict) -> None:
+    """Il Professional chiude l'import; stato e battito restano aperti.
+
+    Le due porte del bridge (token del PC, sessione del browser) devono dare lo
+    stesso verdetto, quindi il controllo sta in una funzione sola. Chi ha gia'
+    il programma installato continua a farsi sentire: si chiude il lavoro, non
+    la spia.
+    """
+    motivo = verifica_funzione(piano_corrente(pharmacy), "integrazioni")
+    if motivo:
+        raise HTTPException(
+            status_code=402,
+            detail={"codice": "funzione_pro", "funzione": "integrazioni", "motivo": motivo},
+        )
 
 
 def _api_pubblico(request: Request) -> str:
@@ -250,6 +273,40 @@ async def _winfarm_create_delivery(pharmacy_id: str, body: dict) -> dict:
     }
 
 
+# Dove vive l'eseguibile che il PC del banco scarica. Sta nel repository, non su
+# un servizio esterno: una farmacia che installa da qui non dipende da nessun
+# altro servizio, e il file si aggiorna con il ramo main come tutto il resto.
+ESEGUIBILE_DESKTOP = Path(__file__).resolve().parent.parent / "desktop" / "consegna-veloce.exe"
+
+
+def _token_o_nuovo(user: dict) -> str:
+    """Il token del PC, creandolo se questa farmacia non ne ha ancora uno."""
+    token = user.get("bridge_token")
+    if token:
+        return token
+    token = f"wf_{secrets.token_urlsafe(24)}"
+    return token
+
+
+async def _assicura_token(user: dict) -> str:
+    token = _token_o_nuovo(user)
+    if not user.get("bridge_token"):
+        await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"bridge_token": token}})
+    return token
+
+
+def anteprima_token(token: str | None) -> str | None:
+    """La chiave si mostra tagliata: serve a riconoscerla, non a copiarla."""
+    if not token:
+        return None
+    return f"{token[:5]}...{token[-4:]}"
+
+
+def _indirizzo_pubblico(request: Request) -> str:
+    return (request.query_params.get("base") or request.headers.get("origin")
+            or os.environ.get("APP_BASE_URL") or "https://pharmatrack-zeta.vercel.app").rstrip("/")
+
+
 async def _bridge_pharmacy(request: Request) -> dict:
     """Autentica il bridge desktop con il token della farmacia."""
     token = request.headers.get("X-Bridge-Token") or request.query_params.get("t") or ""
@@ -279,7 +336,9 @@ async def winfarm_status(request: Request, user: dict = Depends(get_current_user
     return {
         "configured": True,
         "token_configurato": bool(token),
-        "token_preview": f"{token[:5]}...{token[-4:]}" if token else None,
+        "token_preview": anteprima_token(token),
+        "versione_programma": VERSIONE_PULSANTE,
+        "app_disponibile": ESEGUIBILE_DESKTOP.exists(),
         "last_import": last.get("created_at") if last else None,
         "last_import_customer": last.get("customer_name") if last else None,
         "imports_today": imports_today,
@@ -300,15 +359,15 @@ async def winfarm_tray_download(request: Request):
     programma si riscarica da solo quando c'e' una versione nuova.
     """
     if (request.headers.get("X-Bridge-Token") or "").strip():
+        # Il programma si riscarica da solo per aggiornarsi: questa porta resta
+        # aperta, altrimenti chi ce l'ha installato resta fermo a una versione
+        # vecchia. Il download dal browser invece passa dal piano.
         user = await _bridge_pharmacy(request)
     else:
         user = await get_current_user(request)
-    token = user.get("bridge_token")
-    if not token:
-        token = f"wf_{secrets.token_urlsafe(24)}"
-        await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"bridge_token": token}})
-    base_url = (request.query_params.get("base") or request.headers.get("origin")
-                or os.environ.get("APP_BASE_URL") or "https://pharmatrack-zeta.vercel.app")
+        _blocca_se_integrazioni_chiuse(user)
+    token = await _assicura_token(user)
+    base_url = _indirizzo_pubblico(request)
     script = render_tray_script(
         base_url,
         token,
@@ -320,6 +379,101 @@ async def winfarm_tray_download(request: Request):
         media_type="application/octet-stream",
         headers={"Content-Disposition": 'attachment; filename="pharmatrack-consegna-veloce.ps1"'},
     )
+
+
+@router.get("/integrations/winfarm/lettore")
+async def winfarm_lettore(request: Request):
+    """Il lettore dello schermo, quello che fa girare l'eseguibile.
+
+    In Go non ci sono l'accessibilita' di Windows ne' il riconoscimento del
+    testo, quindi l'eseguibile non riscrive quella logica: scarica questo
+    script (le stesse funzioni che stanno dentro il .ps1 completo) e lo esegue.
+    Una correzione al riconoscimento arriva cosi' a tutti i PC senza
+    reinstallare niente.
+    """
+    if (request.headers.get("X-Bridge-Token") or "").strip():
+        await _bridge_pharmacy(request)
+    else:
+        user = await get_current_user(request)
+        _blocca_se_integrazioni_chiuse(user)
+    return Response(
+        content=con_bom(script_lettore()),
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": 'attachment; filename="pharmatrack-lettore.ps1"'},
+    )
+
+
+@router.get("/integrations/winfarm/app/download")
+async def winfarm_app_download(request: Request):
+    """Consegna veloce per Windows: lo zip con l'eseguibile e la sua chiave.
+
+    Perche' uno zip e non solo l'exe: il programma deve sapere a quale farmacia
+    e a quale indirizzo parlare. Invece di far copiare un codice a mano (la
+    prima cosa che si sbaglia), il file di configurazione viaggia accanto
+    all'eseguibile: doppio clic, la croce verde compare vicino all'orologio.
+
+    `?formato=exe` restituisce solo l'eseguibile: e' la strada che usa il
+    programma per aggiornarsi da solo, autenticandosi con il token del PC.
+    """
+    if (request.headers.get("X-Bridge-Token") or "").strip():
+        user = await _bridge_pharmacy(request)
+    else:
+        user = await get_current_user(request)
+        _blocca_se_integrazioni_chiuse(user)
+    if not ESEGUIBILE_DESKTOP.exists():
+        raise HTTPException(status_code=503, detail="Programma non disponibile: riprova più tardi")
+    eseguibile = ESEGUIBILE_DESKTOP.read_bytes()
+    if (request.query_params.get("formato") or "").lower() == "exe":
+        return Response(
+            content=eseguibile,
+            media_type="application/octet-stream",
+            headers={"Content-Disposition": 'attachment; filename="consegna-veloce.exe"'},
+        )
+    token = await _assicura_token(user)
+    configurazione = {
+        "base_url": _indirizzo_pubblico(request),
+        # api_url: il programma deve mandare i POST al server, non al sito.
+        # Senza questa riga l'eseguibile scriveva a Vercel e riceveva 405
+        # ("battito 405", "parse 405" nel log del 3/12): lo script .ps1 lo
+        # riceveva gia' come parametro, l'exe no.
+        "api_url": _api_pubblico(request),
+        "bridge_token": token,
+        "farmacia": user.get("pharmacy_name") or user.get("name") or "",
+        "versione": VERSIONE_PULSANTE,
+    }
+    archivio = io.BytesIO()
+    with zipfile.ZipFile(archivio, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("consegna-veloce.exe", eseguibile)
+        z.writestr("consegna-veloce.json", json.dumps(configurazione, ensure_ascii=False, indent=2))
+    return Response(
+        content=archivio.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="pharmatrack-consegna-veloce.zip"'},
+    )
+
+
+@router.post("/integrations/winfarm/token/rotate")
+async def winfarm_token_rotate(request: Request, user: dict = Depends(get_current_user)):
+    """Revoca la chiave del PC e ne emette una nuova.
+
+    Serve quando il PC viene dismesso, quando il file di configurazione e'
+    finito dove non doveva, o quando la farmacia cambia computer. Dalla
+    rotazione in poi il vecchio token non apre piu' niente: /bridge, /parse,
+    /heartbeat e il download del programma rispondono 401, quindi il PC che lo
+    aveva resta fuori. Il programma nuovo si riscarica da Integrazioni.
+    """
+    pharmacy_id = user["user_id"]
+    nuovo = f"wf_{secrets.token_urlsafe(24)}"
+    await db.users.update_one(
+        {"user_id": pharmacy_id},
+        {"$set": {"bridge_token": nuovo, "bridge_last_seen": None, "bridge_version": None, "bridge_host": None}},
+    )
+    logger.info("chiave del PC rigenerata per la farmacia %s", pharmacy_id)
+    return {
+        "ok": True,
+        "token_preview": anteprima_token(nuovo),
+        "messaggio": "Chiave rigenerata: il programma sul PC va scaricato di nuovo.",
+    }
 
 
 @router.post("/integrations/winfarm/heartbeat")
@@ -348,7 +502,7 @@ async def winfarm_heartbeat(request: Request):
         "ok": True,
         "versione_ultima": VERSIONE_PULSANTE,
         "aggiorna": serve_aggiornamento(body.get("versione")),
-        "scaricabile": "/api/integrations/winfarm/tray/download",
+        "scaricabile": "/api/integrations/winfarm/app/download?formato=exe",
     }
 
 
@@ -374,9 +528,9 @@ async def winfarm_parse(request: Request):
     tenere aperto un browser solo per farsi leggere una schermata.
     """
     if (request.headers.get("X-Bridge-Token") or "").strip():
-        await _bridge_pharmacy(request)
+        _blocca_se_integrazioni_chiuse(await _bridge_pharmacy(request))
     else:
-        await get_current_user(request)
+        _blocca_se_integrazioni_chiuse(await get_current_user(request))
     if len(await request.body()) > 200000:
         raise HTTPException(status_code=413, detail="Testo troppo lungo")
     try:
@@ -403,6 +557,7 @@ async def winfarm_parse(request: Request):
 async def winfarm_bridge_import(request: Request):
     """Endpoint chiamato dallo script desktop: token della farmacia nell'header."""
     pharmacy = await _bridge_pharmacy(request)
+    _blocca_se_integrazioni_chiuse(pharmacy)
     body = dict(request.query_params)
     if not body.get("cliente") and not body.get("telefono"):
         try:
@@ -418,7 +573,7 @@ async def winfarm_bridge_import(request: Request):
 
 
 @router.post("/integrations/winfarm/import")
-async def winfarm_import(request: Request, user: dict = Depends(get_current_user)):
+async def winfarm_import(request: Request, user: dict = Depends(richiedi_pro("integrazioni"))):
     """Endpoint REST (sessione farmacia). Accetta JSON con alias italiani."""
     body = await request.json()
     return await _winfarm_create_delivery(user["user_id"], body or {})

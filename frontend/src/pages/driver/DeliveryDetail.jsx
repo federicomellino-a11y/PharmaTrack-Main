@@ -7,14 +7,17 @@ import { prossimaAzione } from '@/lib/deliveryActions';
 import { ETICHETTE_FATTORINO } from '@/lib/deliveryDisplay';
 import { ensureArray } from '@/lib/collections';
 import { API } from '@/lib/config';
-import { requestWithOfflineQueue } from '@/lib/offlineQueue';
-import { queuePhoto, flushQueuedPhotos } from '@/lib/offlinePhotos';
+import { requestWithOfflineQueue, pendingOperationsForDelivery, flushOfflineQueue } from '@/lib/offlineQueue';
+import { queuePhoto, flushQueuedPhotos, listQueuedPhotos } from '@/lib/offlinePhotos';
+import BarraAzioneFissa from '../../components/driver/BarraAzioneFissa';
+import StatoSincronizzazione from '../../components/driver/StatoSincronizzazione';
+import { noteOperative, statoDellaSincronizzazione } from '@/lib/giroFattorino';
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import L from 'leaflet';
 import { Card, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
-import { ArrowLeft, MapPin, Phone, Package, Navigation, CheckCircle2, Play, MessageSquare, LogOut, Banknote, CreditCard, Calculator, Camera, Loader2, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, MapPin, Phone, Package, Navigation, CheckCircle2, Play, MessageSquare, LogOut, Banknote, CreditCard, Calculator, Camera, Loader2, AlertTriangle, CloudOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { confirmAction } from '../../components/ConfirmDialog';
 import 'leaflet/dist/leaflet.css';
@@ -42,6 +45,49 @@ export default function DriverDeliveryDetail() {
   const [photoUrl, setPhotoUrl] = useState(null);
   const [photoUploading, setPhotoUploading] = useState(false);
   const [coordinates, setCoordinates] = useState(null);
+  // Cosa e' rimasto sul telefono: operazioni in coda e foto non ancora caricate.
+  const [daSincronizzare, setDaSincronizzare] = useState({ operazioni: [], foto: 0 });
+  const [online, setOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  const [erroreSinc, setErroreSinc] = useState(null);
+
+  const aggiornaCoda = async () => {
+    const operazioni = pendingOperationsForDelivery(deliveryId);
+    let foto = 0;
+    try {
+      const tutte = await listQueuedPhotos();
+      foto = tutte.filter((item) => item.deliveryId === deliveryId).length;
+    } catch {
+      foto = 0;
+    }
+    setDaSincronizzare({ operazioni, foto });
+  };
+
+  useEffect(() => { aggiornaCoda(); }, [deliveryId]);
+
+  useEffect(() => {
+    const torna = () => { setOnline(true); setErroreSinc(null); aggiornaCoda(); };
+    const cade = () => { setOnline(false); aggiornaCoda(); };
+    window.addEventListener('online', torna);
+    window.addEventListener('offline', cade);
+    return () => {
+      window.removeEventListener('online', torna);
+      window.removeEventListener('offline', cade);
+    };
+  }, [deliveryId]);
+
+  // Il pulsante Riprova della barra di stato: manda quello che e' rimasto e
+  // ricarica la consegna, senza far uscire il fattorino dalla schermata.
+  const sincronizza = async () => {
+    try {
+      await flushOfflineQueue(axios);
+      await flushQueuedPhotos(API);
+      setErroreSinc(null);
+    } catch (errore) {
+      setErroreSinc(errore?.message || 'Sincronizzazione non riuscita');
+    } finally {
+      await aggiornaCoda();
+    }
+  };
 
   useEffect(() => {
     fetchDelivery();
@@ -135,6 +181,7 @@ export default function DriverDeliveryDetail() {
 
       if (result.queued) {
         toast.success('Sei offline: aggiornamento salvato, sincronizzo appena torna la rete');
+        aggiornaCoda();
       } else {
         toast.success(statusMessages[newStatus]);
       }
@@ -167,6 +214,7 @@ export default function DriverDeliveryDetail() {
         try {
           await queuePhoto(file, deliveryId);
           setPhotoUrl('queued');
+          aggiornaCoda();
           toast.success('Foto salvata sul telefono: si carica appena torna la rete');
         } catch {
           toast.error('Rete assente e memoria non disponibile: riprova con connessione');
@@ -203,9 +251,15 @@ export default function DriverDeliveryDetail() {
   }
 
   const nextAction = getNextAction();
+  const note = noteOperative(delivery);
+  const statoSinc = statoDellaSincronizzazione({
+    online,
+    inAttesa: daSincronizzare.operazioni.length + daSincronizzare.foto,
+    errore: erroreSinc,
+  });
 
   return (
-    <div className="dark min-h-screen bg-[#09090B] pb-24" data-testid="delivery-detail">
+    <div className="dark min-h-screen bg-[#09090B] pb-44" data-testid="delivery-detail">
       {/* Map */}
       <div className="h-64 relative">
         {coordinates ? (
@@ -261,6 +315,49 @@ export default function DriverDeliveryDetail() {
               </div>
             </div>
 
+            <div className="mb-4">
+              <StatoSincronizzazione
+                stato={statoSinc}
+                compatta={daSincronizzare.operazioni.length === 0 && daSincronizzare.foto === 0}
+                onRiprova={() => sincronizza()}
+              />
+            </div>
+
+            {/* Cosa e' rimasto sul telefono: prima non si vedeva da nessuna parte */}
+            {(daSincronizzare.operazioni.length > 0 || daSincronizzare.foto > 0) && (
+              <div
+                className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3"
+                data-testid="operazioni-non-sincronizzate"
+              >
+                <p className="flex items-center gap-2 text-sm font-semibold text-amber-700 dark:text-amber-300">
+                  <CloudOff className="w-4 h-4" />
+                  Non ancora sincronizzato ({daSincronizzare.operazioni.length + daSincronizzare.foto})
+                </p>
+                <ul className="mt-2 space-y-1 text-sm text-amber-800 dark:text-amber-200">
+                  {daSincronizzare.operazioni.map((operazione) => (
+                    <li key={operazione.id} className="flex items-start gap-2">
+                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
+                      <span className="flex-1">{operazione.label}</span>
+                      <span className="text-xs opacity-80">
+                        {new Date(operazione.created_at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </li>
+                  ))}
+                  {daSincronizzare.foto > 0 && (
+                    <li className="flex items-start gap-2">
+                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
+                      <span className="flex-1">
+                        {daSincronizzare.foto === 1 ? '1 foto di consegna' : `${daSincronizzare.foto} foto di consegna`}
+                      </span>
+                    </li>
+                  )}
+                </ul>
+                <p className="mt-2 text-xs text-amber-800/80 dark:text-amber-200/80">
+                  Partono da sole appena il telefono torna in rete.
+                </p>
+              </div>
+            )}
+
             {/* Info */}
             <div className="space-y-4 mb-6">
               <div className="flex items-start gap-3 p-3 rounded-lg bg-zinc-800/50">
@@ -291,26 +388,15 @@ export default function DriverDeliveryDetail() {
                 </Button>
               </div>
 
-              <div className="flex items-start gap-3 p-3 rounded-lg bg-zinc-800/50">
-                <Package className="w-5 h-5 text-teal-400 mt-0.5" />
-                <div>
-                  <p className="text-sm text-zinc-400">Note</p>
-                  <p className="text-white">{delivery.notes || 'Nessuna nota'}</p>
-                </div>
-              </div>
-
-              {delivery.prodotti && (
-                <div className="p-3 rounded-lg bg-zinc-800/50" data-testid="driver-prodotti">
-                  <p className="text-sm text-zinc-400 mb-1">Farmaci nel sacchetto</p>
-                  <ul className="text-white text-sm space-y-0.5">
-                    {delivery.prodotti.split('\n').filter(Boolean).map((riga, i) => <li key={i}>{riga}</li>)}
-                  </ul>
-                </div>
-              )}
-
-              {delivery.notes && (
-                <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
-                  <p className="text-sm text-amber-400">Note: {delivery.notes}</p>
+              {note.length > 0 && (
+                <div className="flex items-start gap-3 p-3 rounded-lg bg-zinc-800/50" data-testid="note-consegna">
+                  <Package className="w-5 h-5 text-teal-400 mt-0.5" />
+                  <div>
+                    <p className="text-sm text-zinc-400">Note</p>
+                    {note.map((riga, posizione) => (
+                      <p key={`nota-${posizione}`} className="text-white leading-snug">{riga}</p>
+                    ))}
+                  </div>
                 </div>
               )}
 
@@ -401,22 +487,6 @@ export default function DriverDeliveryDetail() {
 
             {/* Actions */}
             <div className="space-y-3">
-              {/* Navigate button */}
-              <Button 
-                variant="outline"
-                className="w-full border-zinc-700 text-zinc-200 hover:text-white hover:border-zinc-500"
-                asChild
-              >
-                <a 
-                  href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(delivery.customer_address)}`} 
-                  target="_blank" 
-                  rel="noopener noreferrer"
-                >
-                  <Navigation className="w-4 h-4 mr-2" />
-                  Naviga con Google Maps
-                </a>
-              </Button>
-
               {/* Status update button */}
               {!failurePanel ? (
                 <Button
@@ -460,31 +530,32 @@ export default function DriverDeliveryDetail() {
                 </div>
               )}
 
-              {nextAction && (
-                <Button 
-                  className="w-full btn-glow bg-teal-500 hover:bg-teal-600 text-black font-semibold py-6"
-                  onClick={async () => {
-                    if (nextAction.status === 'delivered' && !photoUrl) {
-                      const proceed = await confirmAction({
-                        title: 'Consegna senza foto',
-                        description: "Non hai caricato la prova di consegna. Confermi comunque?",
-                        confirmLabel: 'Conferma consegna',
-                      });
-                      if (!proceed) return;
-                    }
-                    updateStatus(nextAction.status);
-                  }}
-                  disabled={updating}
-                  data-testid={`update-status-${nextAction.status}`}
-                >
-                  <nextAction.icon className="w-5 h-5 mr-2" />
-                  {updating ? 'Aggiornamento...' : nextAction.label}
-                </Button>
-              )}
             </div>
           </CardContent>
         </Card>
       </div>
+
+      <BarraAzioneFissa
+        indirizzo={delivery.customer_address}
+        telefono={delivery.customer_phone}
+        disabilitata={updating}
+        principale={nextAction ? {
+          etichetta: updating ? 'Aggiornamento…' : nextAction.label,
+          icona: nextAction.icon,
+          testid: `update-status-${nextAction.status}`,
+          onClick: async () => {
+            if (nextAction.status === 'delivered' && !photoUrl) {
+              const proceed = await confirmAction({
+                title: 'Consegna senza foto',
+                description: 'Non hai caricato la prova di consegna. Confermi comunque?',
+                confirmLabel: 'Conferma consegna',
+              });
+              if (!proceed) return;
+            }
+            updateStatus(nextAction.status);
+          },
+        } : null}
+      />
 
       {/* Bottom Navigation */}
       <nav className="mobile-nav">

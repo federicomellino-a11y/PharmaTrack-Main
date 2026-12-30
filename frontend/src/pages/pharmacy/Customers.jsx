@@ -5,6 +5,8 @@ import { chiavi, letture } from '@/lib/api';
 import { API } from '@/lib/config';
 import { useCustomersQuery } from '@/hooks/queries';
 import { ListSkeleton } from '../../components/Skeletons';
+import { Vuoto } from '../../components/ui/StatoPagina';
+import ErrorePagina from '../../components/ErrorePagina';
 import ClienteDialog from '../../components/customers/ClienteDialog';
 import AnalisiCliente from '../../components/customers/AnalisiCliente';
 import RicorrenzaCliente from '../../components/customers/RicorrenzaCliente';
@@ -37,7 +39,9 @@ import {
 
 export default function CustomersPage() {
   const queryClient = useQueryClient();
-  const { data: customers = [], isLoading: loading } = useCustomersQuery();
+  const {
+    data: customers = [], isLoading: loading, isError: erroreClienti, refetch: rileggiClienti,
+  } = useCustomersQuery();
   const [searchTerm, setSearchTerm] = useState('');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState(null);
@@ -58,6 +62,21 @@ export default function CustomersPage() {
       window.history.replaceState({}, '', '/customers');
     }
   }, []);
+
+  // Arrivo dalla ricerca o dalla mappa (/customers?customer=<id>): si apre
+  // direttamente la scheda del cliente, non l'elenco.
+  useEffect(() => {
+    if (loading) return;
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('customer');
+    if (!id) return;
+    const trovato = ensureArray(customers).find((cliente) => cliente.customer_id === id);
+    if (!trovato) return;
+    setSelectedCustomer(trovato);
+    params.delete('customer');
+    const resto = params.toString();
+    window.history.replaceState({}, '', `/customers${resto ? `?${resto}` : ''}`);
+  }, [loading, customers]);
 
   const fetchCustomerStats = async (customerId, customerSnapshot = null) => {
     setLoadingStats(true);
@@ -189,6 +208,18 @@ export default function CustomersPage() {
       <Layout title="Clienti">
         <div className="p-4"><ListSkeleton rows={8} /></div>
       </Layout>
+    );
+  }
+
+  if (erroreClienti) {
+    return (
+      <ErrorePagina
+        titoloPagina="Clienti"
+        testid="clienti-errore"
+        titolo="Non riesco a leggere i clienti"
+        aiuto="La connessione al server non ha risposto. Riprova: i dati non sono andati persi."
+        onRiprova={rileggiClienti}
+      />
     );
   }
 
@@ -453,22 +484,15 @@ export default function CustomersPage() {
         </div>
 
         {filteredCustomers.length === 0 ? (
-          <Card>
-            <CardContent className="py-14 text-center">
-              <User className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
-              <p className="text-lg font-medium text-foreground">
-                {searchTerm ? 'Nessun cliente trovato' : 'Nessun cliente registrato'}
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {searchTerm ? 'Prova con un altro nome, telefono o email.' : 'Crea il primo profilo per velocizzare le prossime consegne.'}
-              </p>
-              {!searchTerm && (
-                <Button onClick={openNewDialog} variant="outline" className="mt-4">
-                  Aggiungi il primo cliente
-                </Button>
-              )}
-            </CardContent>
-          </Card>
+          <Vuoto
+            icona={User}
+            testid="clienti-vuoto"
+            titolo={searchTerm ? 'Nessun cliente trovato' : 'Nessun cliente registrato'}
+            aiuto={searchTerm ? 'Prova con un altro nome, telefono o email.' : 'Crea il primo profilo per velocizzare le prossime consegne.'}
+            azione={!searchTerm ? (
+              <Button onClick={openNewDialog} variant="outline">Aggiungi il primo cliente</Button>
+            ) : null}
+          />
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {filteredCustomers.map((customer, index) => (

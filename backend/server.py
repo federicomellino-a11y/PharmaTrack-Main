@@ -14,6 +14,7 @@ from app.core.database import db, client
 from app.core.legacy_deliveries import allinea_testi_consegne
 from app.core.websocket import identita_websocket, manager, sorveglia_canali
 from app.core.security import normalize_session_expiry
+from app.core.notifications import verifica_mittente
 from app.core.config import ADMIN_EMAIL, ADMIN_PASSWORD, IS_PRODUCTION
 from app.core.logging_config import setup_logging
 from app.core.errors import register_exception_handlers
@@ -26,7 +27,7 @@ from app.routers import (
     deliveries, driver_deliveries, messages, notifications, statistics,
     archive, doctors, useful_numbers, notes, reports, integrations, shifts,
     analytics, photos, client_errors, csp_reports, admin_db, plan, ricorrenze,
-    demo,
+    admin_assistenza,
 )
 from app.core.security_middleware import SecurityHeadersMiddleware
 
@@ -44,6 +45,9 @@ async def lifespan(_app: FastAPI):
     chiusura del client Mongo allo spegnimento.
     """
     await setup_indexes()
+    # All'avvio si controlla che il mittente email sia tra quelli validati: e' il
+    # guasto silenzioso per eccellenza (Brevo accetta l'invio e poi lo scarta).
+    asyncio.create_task(verifica_mittente(forza=True))
     sorveglianza = asyncio.create_task(sorveglia_canali())
     try:
         yield
@@ -100,6 +104,10 @@ app.add_middleware(SecurityHeadersMiddleware)
 from app.core.security_middleware import OriginCheckMiddleware, origini_per_ambiente  # noqa: E402
 _ORIGINI_CONSENTITE = origini_per_ambiente(os.environ.get("CORS_ORIGINS"), IS_PRODUCTION)
 app.add_middleware(OriginCheckMiddleware, consentite=_ORIGINI_CONSENTITE)
+# Registro delle azioni: chi ha fatto cosa. Un punto solo perche' nessuna rotta
+# resti fuori. Non registra i valori inviati, solo nomi e identita'.
+from app.core.audit import RegistroAzioniMiddleware  # noqa: E402
+app.add_middleware(RegistroAzioniMiddleware)
 
 # Gestione errori standardizzata
 register_exception_handlers(app)
@@ -113,7 +121,7 @@ _ROUTER_TAGS = {
     "archive": "archive", "doctors": "doctors", "useful_numbers": "useful-numbers",
     "notes": "notes", "reports": "reports", "integrations": "integrations", "shifts": "shifts",
     "analytics": "analytics", "csp_reports": "csp", "admin_db": "admin-db", "plan": "plan",
-    "ricorrenze": "ricorrenze", "demo": "demo",
+    "ricorrenze": "ricorrenze", "admin_assistenza": "admin-assistenza",
 }
 api_router = APIRouter(prefix="/api")
 from app.routers import geocode as geocode_router  # noqa: E402
@@ -122,7 +130,7 @@ for module in [
     deliveries, driver_deliveries, messages, notifications, statistics,
     archive, doctors, useful_numbers, notes, reports, integrations, shifts,
     analytics, photos, client_errors, csp_reports, admin_db, geocode_router, plan,
-    ricorrenze, demo,
+    ricorrenze, admin_assistenza,
 ]:
     tag = _ROUTER_TAGS.get(module.__name__.split(".")[-1])
     api_router.include_router(module.router, tags=[tag] if tag else None)
@@ -245,6 +253,41 @@ async def setup_indexes():
                         rimossi_errori.deleted_count, rimossi_report.deleted_count)
     except Exception as exc:  # noqa: BLE001
         logger.warning("Pulizia residui pubblici non completata: %s", exc)
+
+    # ── Registro azioni: 24 mesi, percorsi fattorini 90 giorni ──
+    # Il percorso di un fattorino e' un dato personale: si conserva il tempo
+    # necessario all'assistenza, non per sempre.
+    await safe_create_index(db.audit_log, [("creato_il", pymongo.ASCENDING)],
+                            expireAfterSeconds=60 * 60 * 24 * 730,
+                            name="audit_log_ttl", background=True)
+    await safe_create_index(db.audit_log, [("created_at", pymongo.DESCENDING)],
+                            name="audit_log_recent_idx", background=True)
+    await safe_create_index(db.audit_log, [("actor_id", pymongo.ASCENDING), ("created_at", pymongo.DESCENDING)],
+                            name="audit_log_actor_idx", background=True)
+    await safe_create_index(db.driver_positions, [("driver_id", pymongo.ASCENDING), ("rilevato_il", pymongo.DESCENDING)],
+                            name="driver_positions_route_idx", background=True)
+    await safe_create_index(db.driver_positions, [("rilevato_il", pymongo.ASCENDING)],
+                            expireAfterSeconds=60 * 60 * 24 * 90,
+                            name="driver_positions_ttl", background=True)
+    # Copie delle consegne eliminate: si cercano per identificativo e per
+    # farmacia quando l'assistenza ricostruisce un caso.
+    await safe_create_index(db.deleted_deliveries, [("delivery_id", pymongo.ASCENDING), ("deleted_at", pymongo.DESCENDING)],
+                            name="deleted_deliveries_idx", background=True)
+    await safe_create_index(db.deleted_deliveries, [("pharmacy_id", pymongo.ASCENDING), ("deleted_at", pymongo.DESCENDING)],
+                            name="deleted_deliveries_pharmacy_idx", background=True)
+    # Dopo la chiusura di un account le copie restano a disposizione del super
+    # amministratore per 90 giorni, poi scadono da sole (il campo lo scrive solo
+    # delete_pharmacy_account_data: le altre righe non hanno scadenza).
+    await safe_create_index(db.deleted_deliveries, [("conservato_fino_a", pymongo.ASCENDING)],
+                            expireAfterSeconds=0,
+                            name="deleted_deliveries_conservazione_ttl", background=True)
+    # Il registro delle farmacie chiuse vive due anni: e' la traccia che permette
+    # all'assistenza di sapere che quell'account e' esistito e cosa e' rimasto.
+    await safe_create_index(db.account_cancellati, [("registro_fino_a", pymongo.ASCENDING)],
+                            expireAfterSeconds=0,
+                            name="account_cancellati_ttl", background=True)
+    await safe_create_index(db.account_cancellati, [("cancellato_il", pymongo.DESCENDING)],
+                            name="account_cancellati_recent_idx", background=True)
 
     # ── Notifiche: indici e pulizia (le notifiche non devono crescere senza limite) ──
     await safe_create_index(db.notifications, [("created_at", pymongo.ASCENDING)], name="notifications_created_idx", background=True)

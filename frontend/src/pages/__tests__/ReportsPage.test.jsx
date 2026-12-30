@@ -125,4 +125,20 @@ describe('Pagina Report a schede', () => {
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Trimestre' }));
     expect(useAnalyticsQuery).toHaveBeenLastCalledWith('quarter');
   });
+
+  it('offre anche oggi, per chi chiude la giornata al banco', () => {
+    disegna();
+    expect(screen.getByTestId('periodo-day')).toBeTruthy();
+    fireEvent.mouseDown(screen.getByTestId('periodo-day'));
+    expect(useAnalyticsQuery).toHaveBeenLastCalledWith('day');
+  });
+
+  it('il confronto si può spegnere senza perdere le schede', () => {
+    disegna();
+    expect(screen.getByTestId('confronto-periodo')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('toggle-confronto'));
+    expect(screen.queryByTestId('confronto-periodo')).toBeNull();
+    // Le cinque schede restano dove sono.
+    expect(screen.getByTestId('report-tabs')).toBeTruthy();
+  });
 });

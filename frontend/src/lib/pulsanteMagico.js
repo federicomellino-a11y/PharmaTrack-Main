@@ -1,9 +1,9 @@
 /* Gli extra della scheda del Consegna veloce. Tutti spenti finche' la farmacia
    non li accende da Impostazioni: vivono in user.settings.pulsante. */
 export const OPZIONI_PULSANTE = [
-  { chiave: 'farmaci', nome: 'Farmaci nel sacchetto', dove: 'Letti da Winfarm, si vedono aprendo la consegna' },
-  { chiave: 'etichetta', nome: 'Stampa etichetta', dove: 'Pulsante dopo la conferma: stampi solo se vuoi' },
-  { chiave: 'fattorino', nome: 'Scelta del fattorino', dove: 'Nella scheda, con il tuo fattorino predefinito già scelto' },
+  { chiave: 'farmaci', nome: 'Farmaci nel sacchetto', dove: 'Nomi e pezzi letti da Winfarm, nelle note per il fattorino' },
+  { chiave: 'etichetta', nome: 'Stampa etichetta alla creazione', dove: 'Si apre la stampa appena confermi' },
+  { chiave: 'fattorino', nome: 'Scelta del fattorino', dove: 'Nella scheda: assegni subito la consegna' },
 ];
 
 export const opzioniPulsante = (user) => {
@@ -20,5 +20,20 @@ export const dataConsegna = (giorno, adesso = new Date()) => {
   return `${d.getFullYear()}-${due(d.getMonth() + 1)}-${due(d.getDate())}`;
 };
 
-/** I farmaci letti da Winfarm arrivano su una riga ("A; 2x B"): qui uno per riga. */
-export const righeProdotti = (testo) => (testo || '').split(/\s*;\s*|\n/).map((r) => r.trim()).filter(Boolean);
+/** Le note che partono con la consegna: quelle scritte a mano piu' il sacchetto. */
+export const noteConsegna = ({ note, contenuto, pezzi, conSacchetto }) => {
+  const parti = [(note || '').trim()];
+  if (conSacchetto) {
+    const cosa = (contenuto || '').trim();
+    const quanti = Number(pezzi) > 0 ? `${pezzi} ${Number(pezzi) === 1 ? 'pezzo' : 'pezzi'}` : '';
+    if (cosa || quanti) parti.push(`Sacchetto: ${[cosa, quanti].filter(Boolean).join(' · ')}`);
+  }
+  return parti.filter(Boolean).join(' — ');
+};
+
+/** I farmaci letti da Winfarm, uno per riga: nel campo arrivano uniti da ";" e
+    la scheda li mostra separati, cosi' una vendita da tre pezzi si vede tutta. */
+export const prodottiDaTesto = (testo) => (testo || '')
+  .split(';')
+  .map((voce) => voce.trim())
+  .filter(Boolean);

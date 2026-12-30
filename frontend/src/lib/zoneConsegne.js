@@ -56,7 +56,8 @@ const minuti = (orario) => {
 
 /**
  * I gruppi, nell'ordine in cui conviene farli: prima chi ha una fascia piu'
- * stretta, e dentro ogni gruppo i civici in fila (1, 3, 5...) invece che a caso.
+ * stretta, e dentro ogni gruppo l'orario concordato; a parita' di orario i
+ * civici in fila (1, 3, 5...) invece che a caso.
  */
 export function raggruppaPerZona(consegne) {
   const perChiave = new Map();
@@ -68,13 +69,21 @@ export function raggruppaPerZona(consegne) {
   });
 
   const gruppi = [...perChiave.entries()].map(([chiave, elenco]) => {
+    // Dentro la via comanda l'orario, non il civico: con il civico davanti si
+    // arrivava al numero 3 dopo il numero 120 solo perche' la strada era la
+    // stessa, anche quando il numero 3 aveva la fascia delle 9 e il 120 quella
+    // delle 18. Il civico resta, ma solo per mettere in fila chi ha la stessa
+    // fascia (o nessuna fascia).
     const ordinati = [...elenco].sort((a, b) => {
+      const fa = minuti(a.scheduled_time);
+      const fb = minuti(b.scheduled_time);
+      if (fa !== fb) return fa - fb;
       const ca = scomponiIndirizzo(a.customer_address).civico;
       const cb = scomponiIndirizzo(b.customer_address).civico;
       if (ca !== null && cb !== null && ca !== cb) return ca - cb;
       if (ca !== null && cb === null) return -1;
       if (ca === null && cb !== null) return 1;
-      return minuti(a.scheduled_time) - minuti(b.scheduled_time);
+      return 0;
     });
     return {
       chiave,

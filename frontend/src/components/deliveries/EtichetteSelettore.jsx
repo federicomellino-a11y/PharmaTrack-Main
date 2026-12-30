@@ -1,7 +1,16 @@
+import React, { useMemo } from 'react';
 import { Check } from 'lucide-react';
-import { coloreEtichetta } from '@/lib/etichetteConsegna';
+import { useAuth } from '../../contexts/AuthContext';
+import { coloreEtichetta, etichetteDellaFarmacia } from '@/lib/etichetteConsegna';
 
-export default function EtichetteSelettore({ etichette, scelte = [], onCambia }) {
+// Le etichette decise in Impostazioni > Consegne.
+const useEtichette = () => {
+  const { user } = useAuth();
+  return useMemo(() => etichetteDellaFarmacia(user?.settings), [user]);
+};
+
+export default function EtichetteSelettore({ scelte = [], onCambia }) {
+  const etichette = useEtichette();
   if (!etichette.length) return null;
   const alterna = (id) => onCambia(scelte.includes(id) ? scelte.filter((x) => x !== id) : [...scelte, id]);
   return (
@@ -22,7 +31,8 @@ export default function EtichetteSelettore({ etichette, scelte = [], onCambia })
   );
 }
 
-export function EtichetteBadge({ etichette, scelte = [] }) {
+export function EtichetteBadge({ scelte = [] }) {
+  const etichette = useEtichette();
   const mostrate = etichette.filter((et) => scelte.includes(et.id));
   if (!mostrate.length) return null;
   return (

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { opzioniPulsante, dataConsegna, righeProdotti } from '../pulsanteMagico';
+import { opzioniPulsante, dataConsegna, noteConsegna, prodottiDaTesto } from '../pulsanteMagico';
 
 describe('pulsante magico', () => {
   it('gli extra sono spenti finche non si accendono', () => {
@@ -13,10 +13,25 @@ describe('pulsante magico', () => {
     expect(dataConsegna('domani', new Date(2026, 0, 31, 22, 0))).toBe('2026-02-01');
   });
 
-  it('piu prodotti diventano una riga ciascuno', () => {
-    expect(righeProdotti('CARDIOASPIRIN*30CPR GAST 100MG; 2x TACHIPIRINA*20CPR 1000MG'))
-      .toEqual(['CARDIOASPIRIN*30CPR GAST 100MG', '2x TACHIPIRINA*20CPR 1000MG']);
-    expect(righeProdotti('A\nB\n')).toEqual(['A', 'B']);
-    expect(righeProdotti(null)).toEqual([]);
+  it('il sacchetto entra nelle note solo se la funzione e accesa', () => {
+    expect(noteConsegna({ note: 'Citofono 3', contenuto: 'Tachipirina', pezzi: '2', conSacchetto: true }))
+      .toBe('Citofono 3 — Sacchetto: Tachipirina · 2 pezzi');
+    expect(noteConsegna({ note: '', pezzi: '1', conSacchetto: true })).toBe('Sacchetto: 1 pezzo');
+    expect(noteConsegna({ note: 'Citofono 3', contenuto: 'Tachipirina', conSacchetto: false })).toBe('Citofono 3');
+  });
+});
+
+describe('prodottiDaTesto', () => {
+  it('separa i farmaci letti da Winfarm', () => {
+    expect(prodottiDaTesto('CARDIOASPIRIN*30CPR GAST 100MG; 2x TACHIPIRINA*20CPR')).toEqual([
+      'CARDIOASPIRIN*30CPR GAST 100MG',
+      '2x TACHIPIRINA*20CPR',
+    ]);
+  });
+
+  it('con una vendita vuota o sporca non inventa righe', () => {
+    expect(prodottiDaTesto('')).toEqual([]);
+    expect(prodottiDaTesto(null)).toEqual([]);
+    expect(prodottiDaTesto(' ; ; ')).toEqual([]);
   });
 });

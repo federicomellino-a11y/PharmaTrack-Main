@@ -1,10 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import axios from 'axios';
-import { API } from '@/lib/config';
+import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { Button } from '../components/ui/button';
-import { MapPin, MessageSquare, BarChart3, Users, Package, Shield, ArrowRight, CheckCircle2, Truck, Download, HeartPulse, Route, TrendingUp, Bell, Smartphone, Sparkles } from 'lucide-react';
+import { MapPin, MessageSquare, BarChart3, Users, Package, Shield, ArrowRight, CheckCircle2, Truck, Download, HeartPulse, Route, TrendingUp, Bell, Smartphone } from 'lucide-react';
 import { usePWAInstall } from '@/hooks/usePWAInstall';
+import { RevealSection, Parallasse } from '../components/landing/Rivelazione';
 import { toast } from 'sonner';
 
 const PHOTOS = [
@@ -31,82 +30,14 @@ const STEPS = [
   { n: '03', title: 'Inizia a consegnare', desc: 'Apri il primo ordine: il fattorino lo vede subito, tu segui tutto in tempo reale.' },
 ];
 
-function useIntersection(threshold = 0.15) {
-  const ref = useRef(null);
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const obs = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) { setVisible(true); obs.disconnect(); }
-    }, { threshold });
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, [threshold]);
-  return [ref, visible];
-}
-
-function RevealSection({ children, className = '', delay = 0 }) {
-  const [ref, visible] = useIntersection();
-  return (
-    <div
-      ref={ref}
-      className={className}
-      style={{
-        opacity: visible ? 1 : 0,
-        transform: visible ? 'translateY(0)' : 'translateY(32px)',
-        transition: `opacity 0.65s ease ${delay}ms, transform 0.65s ease ${delay}ms`,
-      }}
-    >
-      {children}
-    </div>
-  );
-}
-
 export default function LandingPage() {
   const { isInstallable, install } = usePWAInstall();
   const [photo, setPhoto] = useState(0);
-  const [demoLoading, setDemoLoading] = useState(null);
-  const [attesaLunga, setAttesaLunga] = useState(false);
-  const navigate = useNavigate();
-
-  // Se la demo ci mette piu' di qualche secondo, il motivo va detto: il server
-  // si sta accendendo, non e' l'app piantata.
-  useEffect(() => {
-    if (!demoLoading) {
-      setAttesaLunga(false);
-      return undefined;
-    }
-    const timer = setTimeout(() => setAttesaLunga(true), 4000);
-    return () => clearTimeout(timer);
-  }, [demoLoading]);
 
   useEffect(() => {
     const t = setInterval(() => setPhoto((p) => (p + 1) % PHOTOS.length), 3500);
     return () => clearInterval(t);
   }, []);
-
-  // La demo la apre il server: qui non c'e' nessuna credenziale, quindi niente
-  // password nel JavaScript pubblico. Il server sceglie l'account demo e apre
-  // la sessione; se gli account demo non ci sono risponde 503 e lo diciamo.
-  const handleDemoLogin = async (kind) => {
-    setDemoLoading(kind);
-    try {
-      await axios.post(`${API}/auth/demo`, { ruolo: kind }, { withCredentials: true });
-      if (kind === 'pharmacy') {
-        toast.success('Demo farmacia attiva — buona esplorazione!');
-        navigate('/dashboard');
-      } else {
-        toast.success('Demo fattorino attiva');
-        navigate('/driver');
-      }
-    } catch (err) {
-      console.error('Demo login failed:', err?.response?.status, err?.response?.data);
-      toast.error('Demo temporaneamente non disponibile, riprova tra un minuto');
-    } finally {
-      setDemoLoading(null);
-    }
-  };
 
   return (
     <div className="min-h-screen bg-background overflow-x-hidden">
@@ -136,8 +67,10 @@ export default function LandingPage() {
 
       {/* ── Hero ── */}
       <section className="pt-32 pb-24 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
-        <div className="absolute top-20 left-1/3 w-[600px] h-[600px] bg-primary/7 rounded-full blur-[100px] pointer-events-none" />
-        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-blue-500/5 rounded-full blur-3xl pointer-events-none" />
+        <Parallasse velocita={0.08} className="absolute inset-0 pointer-events-none">
+          <div className="absolute top-20 left-1/3 w-[600px] h-[600px] bg-primary/7 rounded-full blur-[100px]" />
+          <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-blue-500/5 rounded-full blur-3xl" />
+        </Parallasse>
 
         <div className="max-w-6xl mx-auto grid lg:grid-cols-2 gap-14 items-center">
           <div className="animate-fade-in-up">
@@ -169,35 +102,6 @@ export default function LandingPage() {
                   <Truck className="w-4 h-4" />Area Fattorini
                 </Link>
               </Button>
-            </div>
-
-            {/* Demo buttons */}
-            <div className="mb-9 p-3.5 rounded-xl border border-amber-500/25 bg-amber-500/5">
-              <div className="flex items-center gap-2 mb-2">
-                <Sparkles className="w-4 h-4 text-amber-600" />
-                <span className="text-sm font-semibold text-amber-700 dark:text-amber-300">Provala ora con un account demo</span>
-              </div>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <Button size="sm" variant="outline" className="border-amber-500/40 hover:bg-amber-500/10 text-foreground gap-2"
-                  onClick={() => handleDemoLogin('pharmacy')}
-                  disabled={demoLoading === 'pharmacy'}
-                  data-testid="demo-pharmacy-btn">
-                  <HeartPulse className="w-4 h-4 text-teal-600" />
-                  {demoLoading === 'pharmacy' ? 'Apro la demo…' : 'Demo Farmacia'}
-                </Button>
-                <Button size="sm" variant="outline" className="border-amber-500/40 hover:bg-amber-500/10 text-foreground gap-2"
-                  onClick={() => handleDemoLogin('driver')}
-                  disabled={demoLoading === 'driver'}
-                  data-testid="demo-driver-btn">
-                  <Truck className="w-4 h-4 text-blue-600" />
-                  {demoLoading === 'driver' ? 'Apro la demo…' : 'Demo Fattorino'}
-                </Button>
-              </div>
-              {attesaLunga && (
-                <p className="text-xs text-muted-foreground mt-2" data-testid="demo-attesa">
-                  Sto accendendo il server della demo: la prima apertura della giornata può richiedere fino a un minuto.
-                </p>
-              )}
             </div>
 
             <div className="flex flex-wrap gap-5 text-sm text-muted-foreground">
@@ -250,7 +154,7 @@ export default function LandingPage() {
 
       {/* ── Stats bar ── */}
       <section className="py-12 border-y border-border bg-secondary/20 px-4">
-        <div className="max-w-5xl mx-auto grid grid-cols-2 sm:grid-cols-4 gap-8 text-center">
+        <RevealSection className="max-w-5xl mx-auto grid grid-cols-2 sm:grid-cols-4 gap-8 text-center" direzione="scala">
           {[
             { icon: <TrendingUp className="w-5 h-5" />, v: 'Free', label: 'Per le farmacie italiane' },
             { icon: <Package className="w-5 h-5" />, v: 'Live', label: 'Tracciamento delle consegne' },
@@ -263,13 +167,13 @@ export default function LandingPage() {
               <p className="text-xs text-muted-foreground mt-1">{s.label}</p>
             </div>
           ))}
-        </div>
+        </RevealSection>
       </section>
 
       {/* ── Features ── */}
       <section className="py-28 px-4 sm:px-6 lg:px-8">
         <div className="max-w-6xl mx-auto">
-          <RevealSection className="text-center mb-16">
+          <RevealSection className="text-center mb-16" direzione="scala">
             <p className="text-sm font-semibold text-primary uppercase tracking-wider mb-3">Funzionalità</p>
             <h2
               className="text-3xl sm:text-4xl font-bold mb-4"
@@ -299,7 +203,7 @@ export default function LandingPage() {
       </section>
 
       {/* ── How it works ── */}
-      <section className="py-28 px-4 sm:px-6 lg:px-8 bg-secondary/20">
+      <section className="py-28 px-4 sm:px-6 lg:px-8 sezione-sfumata">
         <div className="max-w-5xl mx-auto">
           <RevealSection className="text-center mb-16">
             <p className="text-sm font-semibold text-primary uppercase tracking-wider mb-3">Come funziona</p>
@@ -381,12 +285,14 @@ export default function LandingPage() {
       </section>
 
       {/* ── CTA ── */}
-      <section className="py-28 px-4 sm:px-6 lg:px-8 bg-secondary/20">
+      <section className="py-28 px-4 sm:px-6 lg:px-8 sezione-sfumata">
         <RevealSection>
           <div className="max-w-3xl mx-auto text-center">
             <div className="p-14 sm:p-20 rounded-3xl glass border border-primary/20 relative overflow-hidden">
               <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-blue-500/5 pointer-events-none" />
-              <div className="absolute -top-24 -right-24 w-64 h-64 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
+              <Parallasse velocita={-0.06} className="absolute -top-24 -right-24 w-64 h-64 pointer-events-none">
+                <div className="w-64 h-64 bg-primary/10 rounded-full blur-3xl" />
+              </Parallasse>
 
               <img src="/logo.webp" alt="PharmaTrack" width="400" height="153" className="h-14 w-auto mx-auto mb-7 animate-float" />
 

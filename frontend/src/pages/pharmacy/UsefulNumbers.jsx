@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { API } from '@/lib/config';
 import { Layout } from '../../components/Layout';
+import { Caricamento, Vuoto } from '../../components/ui/StatoPagina';
 import { Card, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -81,7 +82,7 @@ export default function UsefulNumbersPage() {
  }, {});
 
  if (loading) {
- return <Layout title="Numeri Utili"><div className="flex items-center justify-center h-64"><div className="spinner"></div></div></Layout>;
+ return <Layout title="Numeri Utili"><div className="p-4"><Caricamento righe={3} /></div></Layout>;
  }
 
  return (
@@ -109,13 +110,17 @@ export default function UsefulNumbersPage() {
  </div>
 
  {filtered.length === 0 ? (
- <Card><CardContent className="py-12 text-center">
- <Phone className="w-12 h-12 mx-auto mb-4 opacity-50"/>
- <p className="text-muted-foreground">{searchTerm ? 'Nessun risultato' : 'Nessun numero salvato'}</p>
- <Button onClick={() => setDialogOpen(true)} variant="outline"className="mt-4">
- <Plus className="w-4 h-4 mr-2"/> Aggiungi il primo numero
- </Button>
- </CardContent></Card>
+ <Vuoto
+   icona={Phone}
+   testid="numeri-vuoto"
+   titolo={searchTerm ? 'Nessun risultato' : 'Nessun numero salvato'}
+   aiuto={searchTerm ? 'Prova con un altro nome o numero.' : 'Tieni a portata di mano i numeri che servono al banco.'}
+   azione={!searchTerm ? (
+     <Button onClick={() => setDialogOpen(true)} variant="outline">
+       <Plus className="w-4 h-4 mr-2"/> Aggiungi il primo numero
+     </Button>
+   ) : null}
+ />
  ) : (
  <div className="space-y-6">
  {CATEGORIES.map(cat => {

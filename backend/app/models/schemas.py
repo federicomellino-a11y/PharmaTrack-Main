@@ -112,8 +112,7 @@ class DeliveryCreate(BaseModel):
     external_ref: Optional[str] = None
     # La scheda del pulsante magico dichiara da dove arriva la vendita.
     imported_from: Optional[Literal["winfarm"]] = None
-    # I farmaci nel sacchetto, uno per riga: si vedono solo aprendo la consegna.
-    prodotti: Optional[str] = Field(default=None, max_length=800)
+    # Etichette rapide (id da settings.etichette_consegna).
     etichette: Optional[List[str]] = Field(default=None, max_length=30)
 
 class DeliveryUpdate(BaseModel):

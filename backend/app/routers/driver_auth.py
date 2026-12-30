@@ -92,10 +92,22 @@ async def update_driver_location(request: Request, driver: dict = Depends(get_cu
     lng = body.get("lng")
     if lat is None or lng is None:
         raise HTTPException(status_code=400, detail="Lat and lng required")
+    adesso = datetime.now(timezone.utc)
     await db.drivers.update_one(
         {"driver_id": driver["driver_id"]},
-        {"$set": {"current_lat": lat, "current_lng": lng, "last_location_update": datetime.now(timezone.utc).isoformat()}}
+        {"$set": {"current_lat": lat, "current_lng": lng, "last_location_update": adesso.isoformat()}}
     )
+    # Storia del giro, non solo l'ultimo punto: se un pacco risulta consegnato e
+    # il cliente dice il contrario, l'assistenza deve poter rileggere il percorso.
+    # Scadenza automatica a 90 giorni (indice TTL creato all'avvio).
+    await db.driver_positions.insert_one({
+        "driver_id": driver["driver_id"],
+        "pharmacy_id": driver.get("pharmacy_id"),
+        "lat": lat,
+        "lng": lng,
+        "rilevato_il": adesso,
+        "rilevato_il_iso": adesso.isoformat(),
+    })
     await manager.send_personal_message(
         {"type": "driver_location", "driver_id": driver["driver_id"], "lat": lat, "lng": lng},
         driver["pharmacy_id"], "pharmacy"

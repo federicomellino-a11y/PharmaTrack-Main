@@ -2,6 +2,7 @@ import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import { Label } from '../ui/label';
+import { Switch } from '../ui/switch';
 import { Compass } from 'lucide-react';
 import { DIMENSIONI_TESTO } from '@/lib/vociMenu';
 
@@ -36,6 +37,20 @@ export default function PreferenzeCard({ settings, setSettings }) {
         <div className="space-y-2">
           <Label>Dimensione del testo</Label>
           <Scelte voci={DIMENSIONI_TESTO} attiva={settings.dimensione_testo} onScegli={imposta('dimensione_testo')} prefisso="testo" />
+        </div>
+        <div className="flex items-center justify-between gap-3 rounded-lg bg-secondary/30 p-3">
+          <div className="min-w-0">
+            <Label htmlFor="confronto-ieri">Confronta con ieri</Label>
+            <p className="text-xs text-muted-foreground">
+              Nei numeri in alto aggiunge la freccia e la differenza rispetto al giorno prima.
+            </p>
+          </div>
+          <Switch
+            id="confronto-ieri"
+            checked={settings.kpi_confronto !== false}
+            onCheckedChange={imposta('kpi_confronto')}
+            data-testid="confronto-ieri-switch"
+          />
         </div>
       </CardContent>
     </Card>

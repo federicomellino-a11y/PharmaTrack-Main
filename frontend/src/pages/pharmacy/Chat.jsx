@@ -6,6 +6,7 @@ import { API } from '@/lib/config';
 import { useQueryClient } from '@tanstack/react-query';
 import { useConversationsQuery } from '@/hooks/queries';
 import { Layout } from '../../components/Layout';
+import { Caricamento } from '../../components/ui/StatoPagina';
 import { Card, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -319,9 +320,8 @@ export default function ChatPage() {
   if (loadingList) {
     return (
       <Layout title="Chat">
-        <div className="flex h-64 flex-col items-center justify-center gap-3">
-          <div className="spinner"></div>
-          <p className="text-sm text-muted-foreground">Caricamento conversazioni…</p>
+        <div className="p-4">
+          <Caricamento righe={4} />
         </div>
       </Layout>
     );

@@ -51,10 +51,13 @@ export const useShiftDetailQuery = (shiftId, options = {}) =>
     ...options,
   });
 
-export const useArchiveQuery = (page = 1, limit = 20, options = {}) =>
+// Archivio: pagina, limite e filtri formano la chiave. `filtri` resta un
+// oggetto semplice, quindi react-query lo confronta per valore e non rilegge
+// gli stessi documenti a ogni render.
+export const useArchiveQuery = (page = 1, limit = 20, filtri = {}, options = {}) =>
   useQuery({
-    queryKey: chiavi.archivio(page, limit),
-    queryFn: letture.archivio(page, limit),
+    queryKey: chiavi.archivio(page, limit, filtri),
+    queryFn: letture.archivio(page, limit, filtri),
     ...options,
   });
 
@@ -71,6 +74,7 @@ export const useConversationMessagesQuery = (driverId, options = {}) =>
 
 export const useWinfarmStatusQuery = (options = {}) =>
   useQuery({ queryKey: chiavi.winfarm, queryFn: letture.winfarm, ...options });
+
 
 export const useAdminOverviewQuery = (options = {}) =>
   useQuery({ queryKey: chiavi.adminOverview, queryFn: letture.adminOverview, ...options });
@@ -121,3 +125,41 @@ export const useDriverMessagesQuery = (options = {}) =>
 
 export const useNotificheQuery = (tipo = 'pharmacy', options = {}) =>
   useQuery({ queryKey: chiavi.notifiche(tipo), queryFn: letture.notifiche(tipo), enabled: Boolean(tipo), ...options });
+
+// ── Assistenza del super admin ──
+// Stesse regole del resto: chiave e lettura in lib/api.js, i filtri nella
+// chiave, cosi' cambiando filtro si chiede al server quella fetta.
+export const useAdminAttivitaQuery = (filtri = {}, options = {}) =>
+  useQuery({ queryKey: chiavi.adminAttivita(filtri), queryFn: letture.adminAttivita(filtri), ...options });
+
+export const useAdminErroriQuery = (filtri = {}, options = {}) =>
+  useQuery({ queryKey: chiavi.adminErrori(filtri), queryFn: letture.adminErrori(filtri), ...options });
+
+export const useAdminFattoriniQuery = (options = {}) =>
+  useQuery({ queryKey: chiavi.adminFattorini, queryFn: letture.adminFattorini, ...options });
+
+export const useAdminPercorsoQuery = (driverId, giorno, options = {}) =>
+  useQuery({
+    queryKey: chiavi.adminPercorso(driverId, giorno),
+    queryFn: letture.adminPercorso(driverId, giorno),
+    enabled: Boolean(driverId),
+    ...options,
+  });
+
+export const useAdminAccountCancellatiQuery = (options = {}) =>
+  useQuery({ queryKey: chiavi.adminAccountCancellati, queryFn: letture.adminAccountCancellati, ...options });
+
+export const useAdminAccountCancellatoQuery = (pharmacyId, options = {}) =>
+  useQuery({
+    queryKey: chiavi.adminAccountCancellato(pharmacyId),
+    queryFn: letture.adminAccountCancellato(pharmacyId),
+    enabled: Boolean(pharmacyId),
+    ...options,
+  });
+
+export const useAdminConsegneEliminateQuery = (filtri = {}, options = {}) =>
+  useQuery({
+    queryKey: chiavi.adminConsegneEliminate(filtri),
+    queryFn: letture.adminConsegneEliminate(filtri),
+    ...options,
+  });

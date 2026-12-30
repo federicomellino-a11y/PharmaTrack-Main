@@ -8,7 +8,7 @@ import { FASCE, testoFasciaBreve } from '@/lib/fasce';
 import { avvisoConsegnaAperta } from '@/lib/consegneAperte';
 import { formatCurrency } from '@/lib/format';
 import { ChevronDown, Package, Plus, Search, User, XCircle } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import EtichetteSelettore from './EtichetteSelettore';
 
 /* Creazione di una consegna (fase 1: cliente e note).
@@ -16,7 +16,7 @@ import EtichetteSelettore from './EtichetteSelettore';
    Estratto da Deliveries.jsx: stava nella stessa pagina della lista e degli altri
    quattro dialoghi. Riceve dallo stato della pagina solo cio' che usa.
 */
-export default function CreaConsegnaDialog({ consegneAperte = [], etichette = [], fasce = FASCE, modulo, activeCustomerIndex, applicaFascia, customerDropdownOpen, customerInputRef, customerSearchTerm, dialogCustomers, dialogOpen, frequentCustomers, handleCreate, openCreateCustomer, resetForm, selectCustomer, selectedCustomer, setActiveCustomerIndex, setCustomerDropdownOpen, setCustomerSearchTerm, setDialogOpen }) {
+export default function CreaConsegnaDialog({ consegneAperte = [], fasce = FASCE, modulo, activeCustomerIndex, applicaFascia, customerDropdownOpen, customerInputRef, customerSearchTerm, dialogCustomers, dialogOpen, frequentCustomers, handleCreate, openCreateCustomer, resetForm, selectCustomer, selectedCustomer, setActiveCustomerIndex, setCustomerDropdownOpen, setCustomerSearchTerm, setDialogOpen }) {
   const { form, setForm, fasciaScelta, change_due } = modulo;
   // Un cliente che ha gia' una consegna in corso: si dice mentre si compila,
   // non dopo, quando il server risponde 409.
@@ -177,7 +177,7 @@ export default function CreaConsegnaDialog({ consegneAperte = [], etichette = []
               <Label>Note / Farmaci</Label>
               <Textarea placeholder="Es: Augmentin 1g, Tachipirina 1000..." value={form.notes}
                 onChange={e => setForm({...form, notes: e.target.value})} className="min-h-[80px]" />
-              <EtichetteSelettore etichette={etichette} scelte={form.etichette || []}
+              <EtichetteSelettore scelte={form.etichette || []}
                 onCambia={(scelte) => setForm(f => ({ ...f, etichette: scelte }))} />
             </div>
 

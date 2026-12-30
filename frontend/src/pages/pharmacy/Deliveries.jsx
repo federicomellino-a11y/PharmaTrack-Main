@@ -2,14 +2,15 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useDeliveriesQuery, useCustomersQuery, useDriversQuery } from '@/hooks/queries';
 import { ListSkeleton } from '../../components/Skeletons';
+import ErrorePagina from '../../components/ErrorePagina';
 import axios from 'axios';
 import { API } from '@/lib/config';
 import { fasciaDi, fasceDellaFarmacia } from '@/lib/fasce';
-import { etichetteDellaFarmacia } from '@/lib/etichetteConsegna';
 import { dataConsegnaPredefinita } from '@/lib/giorniConsegna';
 import BarraConsegne from '../../components/deliveries/BarraConsegne';
 import ListaConsegne from '../../components/deliveries/ListaConsegne';
 import { consegneAperteDelCliente } from '@/lib/consegneAperte';
+import { consegnaInRitardo } from '@/lib/deliveryDisplay';
 import { Layout } from '../../components/Layout';
 import { Dialog } from '../../components/ui/dialog';
 import { Filter } from 'lucide-react';
@@ -32,13 +33,11 @@ import ModificaConsegnaDialog from '../../components/deliveries/ModificaConsegna
 import AssegnaConsegnaDialog from '../../components/deliveries/AssegnaConsegnaDialog';
 import NuovoClienteDialog from '../../components/deliveries/NuovoClienteDialog';
 
-
-
-
 export default function DeliveriesPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const { data: deliveries = [], isLoading: loading } = useDeliveriesQuery();
+  // isError + refetch: una lettura fallita non deve sembrare "nessuna consegna".
+  const { data: deliveries = [], isLoading: loading, isError: erroreConsegne, refetch: rileggiConsegne } = useDeliveriesQuery();
   const { data: customers = [] } = useCustomersQuery();
   const { data: drivers = [] } = useDriversQuery();
   const setCustomers = (updater) =>
@@ -51,17 +50,22 @@ export default function DeliveriesPage() {
   const [activeCustomerIndex, setActiveCustomerIndex] = useState(-1);
   const customerInputRef = React.useRef(null);
   const [activeTab, setActiveTab] = useState('active');
+  // Filtro in piu' che arriva dalla Home ("Consegne in ritardo", "Ordini da
+  // assegnare"). Non e' una scheda: si somma ai filtri e si toglie con la x.
+  const [vista, setVista] = useState(null);
   const [filterDriver, setFilterDriver] = useState('all');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [assignDialogOpen, setAssignDialogOpen] = useState(false);
   const [prontaDialogOpen, setProntaDialogOpen] = useState(false);
   const [selectedDelivery, setSelectedDelivery] = useState(null);
+  // Riga da mettere in evidenza quando si arriva da un avviso della home
+  // (/deliveries?delivery=<id>): senza, l'avviso apriva l'elenco e basta.
+  const [evidenziaId, setEvidenziaId] = useState(null);
   // La fascia scelta è uno stato suo: derivarla dai valori non permetteva
   // Le fasce sono quelle della farmacia (Impostazioni > Consegne), non piu' una
   // lista uguale per tutti.
   const fasce = useMemo(() => fasceDellaFarmacia(user), [user]);
-  const etichette = useMemo(() => etichetteDellaFarmacia(user?.settings), [user]);
   const fasciaIniziale = useMemo(() => {
     const scelta = user?.settings?.fascia_predefinita;
     return fasce.find((fascia) => fascia.valore === scelta) || fasce[0];
@@ -138,6 +142,31 @@ export default function DeliveriesPage() {
     setRefreshing(false);
   }, [queryClient]);
 
+  // Arrivo dalla Home: scheda "da incassare" e i due filtri della sezione
+  // "Da gestire ora". Si tolgono dalla querystring solo questi parametri, il
+  // resto (compreso ?delivery=) resta per chi lo legge dopo.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    let cambiato = false;
+    const scheda = params.get('tab');
+    if (scheda === 'pending_confirmation' || scheda === 'archive') {
+      setActiveTab(scheda);
+      params.delete('tab');
+      cambiato = true;
+    }
+    const filtro = params.get('vista');
+    if (filtro === 'ritardo' || filtro === 'da_assegnare') {
+      setVista(filtro);
+      if (filtro === 'da_assegnare') setFilterDriver('unassigned');
+      params.delete('vista');
+      cambiato = true;
+    }
+    if (cambiato) {
+      const resto = params.toString();
+      window.history.replaceState({}, '', `/deliveries${resto ? `?${resto}` : ''}`);
+    }
+  }, []);
+
   // Open new delivery if ?new=true or ?new=1, supporta deep-link da Winfarm
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -167,6 +196,29 @@ export default function DeliveriesPage() {
     window.addEventListener('pt:new-delivery', open);
     return () => window.removeEventListener('pt:new-delivery', open);
   }, []);
+
+  // Apertura mirata da un avviso della home: porta sulla consegna indicata,
+  // sulla scheda giusta, con la riga evidenziata per qualche secondo.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('delivery');
+    if (!id || loading) return;
+    const elenco = ensureArray(deliveries);
+    const consegna = elenco.find((d) => d.delivery_id === id);
+    if (!consegna) return;
+    window.history.replaceState({}, '', '/deliveries');
+    setSearchTerm('');
+    setFilterDriver('all');
+    const archiviata = ['delivered', 'cancelled', 'not_delivered'].includes(consegna.status);
+    setActiveTab(archiviata ? 'archive' : 'active');
+    setEvidenziaId(id);
+    const scorri = setTimeout(() => {
+      const riga = document.querySelector(`[data-testid="riga-consegna-${id}"]`);
+      riga?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    }, 150);
+    const spegni = setTimeout(() => setEvidenziaId(null), 5000);
+    return () => { clearTimeout(scorri); clearTimeout(spegni); };
+  }, [loading, deliveries]);
 
   // Autofocus sul campo cliente quando si apre "Nuova consegna" (meno click al banco)
   useEffect(() => {
@@ -282,8 +334,7 @@ export default function DeliveriesPage() {
     if (!validateCashForm()) return;
     try {
       await axios.put(`${API}/deliveries/${selectedDelivery.delivery_id}`, {
-        notes: form.notes,
-        etichette: form.etichette || [],
+        notes: form.notes, etichette: form.etichette || [],
         payment_method: form.payment_method,
         amount: normalizeMoney(form.amount),
         amount_given: normalizeMoney(form.amount_given),
@@ -357,8 +408,13 @@ export default function DeliveriesPage() {
       (d.notes || '').toLowerCase().includes(cerca);
     const matchDriver = filterDriver === 'all' || d.driver_id === filterDriver ||
       (filterDriver === 'unassigned' && !d.driver_id);
-    return matchTab && matchSearch && matchDriver;
-  }), [safeDeliveries, activeTab, searchTerm, filterDriver]);
+    const matchVista = vista === 'ritardo'
+      ? consegnaInRitardo(d)
+      : vista === 'da_assegnare'
+        ? !d.driver_id && ['da_preparare', 'pending', 'pronta'].includes(d.status)
+        : true;
+    return matchTab && matchSearch && matchDriver && matchVista;
+  }), [safeDeliveries, activeTab, searchTerm, filterDriver, vista]);
   const listIsCapped = safeDeliveries.length >= 500;
 
   // V17: la lista attiva si ordina per priorità reale, poi orario, poi data
@@ -373,6 +429,7 @@ export default function DeliveriesPage() {
 
   const apriPronta = (delivery) => {
     setSelectedDelivery(delivery);
+    // Fattorino: quello gia' assegnato, altrimenti il predefinito delle Impostazioni se attivo.
     const predefinito = safeDrivers.find((d) => d.driver_id === user?.settings?.default_driver_id && d.is_active);
     setForm({ ...form, payment_method: delivery.payment_method || 'cash', amount: delivery.amount || '', amount_given: delivery.amount_given || '', driver_id: delivery.driver_id || predefinito?.driver_id || '' });
     setProntaDialogOpen(true);
@@ -440,6 +497,18 @@ export default function DeliveriesPage() {
 
   if (loading) return <Layout title="Consegne"><div className="p-4"><ListSkeleton rows={8} /></div></Layout>;
 
+  if (erroreConsegne) {
+    return (
+      <ErrorePagina
+        titoloPagina="Consegne"
+        testid="consegne-errore"
+        titolo="Non riesco a leggere le consegne"
+        aiuto="La connessione al server non ha risposto. Riprova: i dati non sono andati persi."
+        onRiprova={rileggiConsegne}
+      />
+    );
+  }
+
   return (
     <Layout title="Consegne">
       <div className="space-y-4 animate-fade-in-up" data-testid="deliveries-page">
@@ -460,14 +529,32 @@ export default function DeliveriesPage() {
           onScheda={setActiveTab}
         />
 
+        {vista && (
+          <div className="flex items-center gap-2" data-testid="vista-attiva">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+              {vista === 'ritardo' ? 'Solo consegne in ritardo' : 'Solo ordini da assegnare'}
+              <button
+                type="button"
+                onClick={() => { setVista(null); setFilterDriver('all'); }}
+                className="rounded-full p-0.5 hover:bg-primary/20"
+                aria-label="Togli il filtro"
+                data-testid="vista-togli"
+              >
+                <Filter className="h-3 w-3" />
+              </button>
+            </span>
+            <span className="text-xs text-muted-foreground">{sorted.length} risultati</span>
+          </div>
+        )}
+
         <ListaConsegne
           consegne={sorted}
           nessuna={filtered.length === 0}
           cerca={searchTerm}
           scheda={activeTab}
           listIsCapped={listIsCapped}
+          evidenziaId={evidenziaId}
           fattorini={safeDrivers}
-          etichette={etichette}
           onNuova={() => { resetForm(); dialogOpenedAtRef.current = Date.now(); setDialogOpen(true); }}
           gestori={{
             handleConfirmPayment: confermaIncasso,
@@ -488,7 +575,6 @@ export default function DeliveriesPage() {
         modulo={modulo}
         {...{
         fasce,
-        etichette,
         activeCustomerIndex,
         applicaFascia,
         customerDropdownOpen,
@@ -511,7 +597,6 @@ export default function DeliveriesPage() {
       />
 
       <SegnaProntaDialog
-
         modulo={modulo}
         {...{
         handleMarkPronta,
@@ -525,18 +610,15 @@ export default function DeliveriesPage() {
       />
 
       <ModificaConsegnaDialog
-
         modulo={modulo}
         {...{
         editDialogOpen,
-        etichette,
         handleEdit,
         setEditDialogOpen,
         }}
       />
 
       <AssegnaConsegnaDialog
-
         modulo={modulo}
         {...{
         assignDialogOpen,

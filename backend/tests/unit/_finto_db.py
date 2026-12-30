@@ -25,6 +25,12 @@ def corrisponde(doc: dict, filtro: dict) -> bool:
                     return False
                 if op == "$lt" and not (valore is not None and valore < arg):
                     return False
+                if op == "$lte" and not (valore is not None and valore <= arg):
+                    return False
+                if op == "$gte" and not (valore is not None and valore >= arg):
+                    return False
+                if op == "$gt" and not (valore is not None and valore > arg):
+                    return False
                 if op == "$regex":
                     import re
                     flag = re.IGNORECASE if "i" in atteso.get("$options", "") else 0
@@ -40,6 +46,14 @@ class _Cursore:
         self._docs = docs
 
     def sort(self, *_a, **_k):
+        return self
+
+    def skip(self, n):
+        self._docs = self._docs[n:]
+        return self
+
+    def limit(self, n):
+        self._docs = self._docs[:n]
         return self
 
     async def to_list(self, _n=None):
@@ -75,6 +89,9 @@ class FintaCollezione:
     def find(self, filtro=None, *_a, **_k):
         return _Cursore([dict(d) for d in self.docs if corrisponde(d, filtro or {})])
 
+    async def count_documents(self, filtro=None):
+        return sum(1 for d in self.docs if corrisponde(d, filtro or {}))
+
     async def distinct(self, campo, filtro=None):
         return list({d.get(campo) for d in self.docs if corrisponde(d, filtro or {})})
 
@@ -96,6 +113,14 @@ class FintaCollezione:
                 d.update(modifica.get("$set", {}))
                 return _Esito(1)
         return _Esito(0)
+
+    async def update_many(self, filtro, modifica):
+        toccati = 0
+        for d in self.docs:
+            if corrisponde(d, filtro):
+                d.update(modifica.get("$set", {}))
+                toccati += 1
+        return _Esito(toccati)
 
 
 class FintoDb:

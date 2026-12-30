@@ -18,7 +18,7 @@ import EtichetteSelettore from './EtichetteSelettore';
 export const STATI_MODIFICABILI = Object.entries(STATUS_LABELS)
   .filter(([valore]) => valore !== 'pending');
 
-export default function ModificaConsegnaDialog({ modulo, etichette = [], editDialogOpen, handleEdit, setEditDialogOpen }) {
+export default function ModificaConsegnaDialog({ modulo, editDialogOpen, handleEdit, setEditDialogOpen }) {
   const { form, setForm, change_due } = modulo;
 
 
@@ -95,7 +95,7 @@ export default function ModificaConsegnaDialog({ modulo, etichette = [], editDia
             <div className="form-group">
               <Label>Note</Label>
               <Textarea value={form.notes} onChange={e => setForm({...form, notes: e.target.value})} className="min-h-[80px]" />
-              <EtichetteSelettore etichette={etichette} scelte={form.etichette || []}
+              <EtichetteSelettore scelte={form.etichette || []}
                 onCambia={(scelte) => setForm(f => ({ ...f, etichette: scelte }))} />
             </div>
             <DialogFooter>

@@ -1,7 +1,8 @@
 import React from 'react';
 import { AlertTriangle, Bell, Database, Package, Truck, Users } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
-import { Badge } from '../ui/badge';
+import { Badge } from '../ui/badge'
+import { Caricamento } from '../ui/StatoPagina';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog';
 import { STATUS_LABELS } from '@/lib/deliveryDisplay';
 import { formatCurrency, formatDateTimeLong } from '@/lib/format';
@@ -33,7 +34,7 @@ export default function DettaglioAccountDialog({
       </DialogHeader>
 
       {caricamento ? (
-        <div className="py-16 flex items-center justify-center"><div className="spinner" /></div>
+        <div className="py-4"><Caricamento righe={3} /></div>
       ) : dettagli ? (
         <div className="space-y-6">
           <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-4">
