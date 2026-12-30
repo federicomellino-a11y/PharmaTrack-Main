@@ -28,7 +28,7 @@ async def _serie_consegnate(pharmacy_id: str, inizio_iso: str, per_mese: bool = 
     pipeline = [
         {"$match": {
             "pharmacy_id": pharmacy_id,
-            "status": {"$in": list(STATI_CONSENATI)},
+            "status": {"$in": list(STATI_CONSEGNATI)},
             "actual_delivery": {"$gte": inizio_iso},
         }},
         {"$group": {"_id": chiave, "n": {"$sum": 1}}},
@@ -138,7 +138,7 @@ async def get_statistics(user: dict = Depends(get_current_user)):
         }),
         "delivered": await db.deliveries.count_documents({
             "pharmacy_id": pharmacy_id,
-            "status": {"$in": list(STATI_CONSENATI)},
+            "status": {"$in": list(STATI_CONSEGNATI)},
             "actual_delivery": {"$gte": ieri_start.isoformat(), "$lt": today_start.isoformat()},
         }),
         "money": 0.0,
