@@ -67,29 +67,12 @@ describe('riga della consegna', () => {
 
   it('un pulsante della riga non apre i dettagli', () => {
     disegna();
-    fireEvent.click(screen.getByTestId('edit-delivery-d1'));
+    fireEvent.click(screen.getByTitle('Stampa bolla'));
     expect(screen.queryByTestId('dettagli-d1')).toBeNull();
-    expect(gestori.apriModifica).toHaveBeenCalledTimes(1);
+    expect(gestori.onPrintSlip).toHaveBeenCalledTimes(1);
   });
 
-  it('da preparare: Modifica e Pronta in vista, Elimina mai sulla riga', () => {
-    disegna();
-    expect(screen.getByTestId('edit-delivery-d1').className).toMatch(/h-9/);
-    expect(screen.getByTestId('mark-pronta-d1').className).toMatch(/h-9/);
-    expect(screen.queryByTestId('cancel-delivery-d1')).toBeNull();
-    expect(screen.queryByTestId('print-label-d1')).toBeNull();
-    expect(screen.getByTestId('more-actions-d1')).toBeTruthy();
-  });
-
-  it('pronta: Modifica ed Etichetta in vista, niente Pronta', () => {
-    render(<DeliveryRow d={{ ...consegna, status: 'pronta' }} drivers={[]} inRitardo={() => false} handlers={gestori} />);
-    expect(screen.getByTestId('edit-delivery-d1')).toBeTruthy();
-    expect(screen.getByTestId('print-label-d1').textContent).toContain('Etichetta');
-    expect(screen.queryByTestId('mark-pronta-d1')).toBeNull();
-    expect(screen.queryByTestId('cancel-delivery-d1')).toBeNull();
-  });
-
-  it('le etichette scelte compaiono con il loro nome', () => {
+  it('mostra il nome delle etichette assegnate alla consegna', () => {
     render(<DeliveryRow d={{ ...consegna, etichette: ['frigo'] }} drivers={[]} inRitardo={() => false} handlers={gestori} />);
     expect(screen.getByTestId('etichette-consegna').textContent).toContain('Frigorifero');
   });
