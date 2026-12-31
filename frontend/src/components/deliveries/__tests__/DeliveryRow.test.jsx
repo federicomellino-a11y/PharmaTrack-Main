@@ -5,6 +5,9 @@ import { render, fireEvent, screen, cleanup } from '@testing-library/react';
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
 vi.mock('@/lib/printLabel', () => ({ printDeliveryLabel: vi.fn() }));
+vi.mock('../../../contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { settings: { etichette_consegna: [{ id: 'frigo', nome: 'Frigorifero', colore: 'blu' }] } } }),
+}));
 
 import DeliveryRow from '../DeliveryRow';
 
@@ -67,6 +70,11 @@ describe('riga della consegna', () => {
     fireEvent.click(screen.getByTitle('Stampa bolla'));
     expect(screen.queryByTestId('dettagli-d1')).toBeNull();
     expect(gestori.onPrintSlip).toHaveBeenCalledTimes(1);
+  });
+
+  it('mostra il nome delle etichette assegnate alla consegna', () => {
+    render(<DeliveryRow d={{ ...consegna, etichette: ['frigo'] }} drivers={[]} inRitardo={() => false} handlers={gestori} />);
+    expect(screen.getByTestId('etichette-consegna').textContent).toContain('Frigorifero');
   });
 
   it('una consegna senza note non ha niente da aprire', () => {

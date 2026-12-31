@@ -28,6 +28,7 @@ import {
 import { formatCurrency, formatDateTime } from '@/lib/format';
 import { testoFascia } from '@/lib/fasce';
 import { printDeliveryLabel } from '@/lib/printLabel';
+import { EtichetteBadge } from './EtichetteSelettore';
 import {
   PRIORITY_ICONS,
   PRIORITY_LABELS,
@@ -105,6 +106,7 @@ export default function DeliveryRow({ d, drivers, inRitardo, evidenziata = false
                             </Badge>
                           )}
                         </div>
+                        <EtichetteBadge scelte={d.etichette || []} />
                         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                           <span className="flex items-center gap-1">
                             <MapPin className="w-3 h-3" />{d.customer_address}

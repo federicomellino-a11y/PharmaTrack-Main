@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Textarea } from '../ui/textarea';
 import { formatCurrency } from '@/lib/format';
 import { STATUS_LABELS } from '@/lib/deliveryDisplay';
+import EtichetteSelettore from './EtichetteSelettore';
 
 /* Modifica di una consegna esistente.
 
@@ -94,6 +95,8 @@ export default function ModificaConsegnaDialog({ modulo, editDialogOpen, handleE
             <div className="form-group">
               <Label>Note</Label>
               <Textarea value={form.notes} onChange={e => setForm({...form, notes: e.target.value})} className="min-h-[80px]" />
+              <EtichetteSelettore scelte={form.etichette || []}
+                onCambia={(scelte) => setForm(f => ({ ...f, etichette: scelte }))} />
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setEditDialogOpen(false)}>Annulla</Button>

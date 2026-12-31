@@ -112,8 +112,11 @@ class DeliveryCreate(BaseModel):
     external_ref: Optional[str] = None
     # La scheda del pulsante magico dichiara da dove arriva la vendita.
     imported_from: Optional[Literal["winfarm"]] = None
+    # Etichette rapide (id da settings.etichette_consegna).
+    etichette: Optional[List[str]] = Field(default=None, max_length=30)
 
 class DeliveryUpdate(BaseModel):
+    etichette: Optional[List[str]] = Field(default=None, max_length=30)
     driver_id: Optional[str] = None
     status: Optional[str] = None
     nre: Optional[str] = None

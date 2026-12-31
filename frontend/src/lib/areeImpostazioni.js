@@ -15,8 +15,8 @@ export const AREE_IMPOSTAZIONI = [
   {
     valore: 'operativita',
     etichetta: 'Farmacia e operatività',
-    descrizione: 'Dati della farmacia, orari e fasce di consegna, funzioni del banco.',
-    schede: ['DatiFarmaciaCard', 'OrariConsegnaCard', 'FunzioniCard'],
+    descrizione: 'Dati della farmacia, orari e fasce di consegna, etichette, funzioni del banco.',
+    schede: ['DatiFarmaciaCard', 'OrariConsegnaCard', 'EtichetteConsegnaCard', 'FunzioniCard'],
   },
   {
     valore: 'aspetto',

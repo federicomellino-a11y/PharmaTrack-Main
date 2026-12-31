@@ -88,3 +88,8 @@ def test_le_due_creazioni_usano_il_costruttore():
         sorgente = inspect.getsource(router)
         assert "costruisci_consegna(" in sorgente, f"{router.__name__} costruisce la consegna a mano"
         assert '"delivery_id": f"del_{uuid' not in sorgente, f"{router.__name__} ha ancora il documento scritto dentro"
+
+
+def test_le_etichette_si_salvano_e_mancano_come_lista_vuota():
+    assert _consegna()["etichette"] == []
+    assert _consegna(etichette=["frigorifero", "x" * 80])["etichette"] == ["frigorifero", "x" * 60]

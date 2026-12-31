@@ -11,8 +11,9 @@ import { Calculator, ClipboardCheck } from 'lucide-react';
    Estratto da Deliveries.jsx: stava nella stessa pagina della lista e degli altri
    quattro dialoghi. Riceve dallo stato della pagina solo cio' che usa.
 */
-export default function SegnaProntaDialog({ modulo, handleMarkPronta, prontaDialogOpen, resetForm, setProntaDialogOpen, setSelectedDelivery }) {
+export default function SegnaProntaDialog({ modulo, fattorini = [], handleMarkPronta, gia_assegnato = false, prontaDialogOpen, resetForm, setProntaDialogOpen, setSelectedDelivery }) {
   const { form, setForm, change_due } = modulo;
+  const fattoriniAttivi = fattorini.filter((d) => d.is_active);
 
 
 
@@ -46,6 +47,20 @@ export default function SegnaProntaDialog({ modulo, handleMarkPronta, prontaDial
                   value={form.amount} onChange={e => setForm({...form, amount: e.target.value})} />
               </div>
             </div>
+            {fattoriniAttivi.length > 0 && (
+              <div className="form-group">
+                <Label>Fattorino</Label>
+                <Select value={form.driver_id || 'nessuno'} onValueChange={v => setForm({ ...form, driver_id: v === 'nessuno' ? '' : v })}>
+                  <SelectTrigger data-testid="pronta-driver-select"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {!gia_assegnato && <SelectItem value="nessuno">Nessuno per ora</SelectItem>}
+                    {fattoriniAttivi.map(d => (
+                      <SelectItem key={d.driver_id} value={d.driver_id} data-testid={`pronta-driver-${d.driver_id}`}>{d.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             {form.payment_method === 'cash' && (
               <div className="form-group">
                 <Label>Pagato con (€)</Label>
