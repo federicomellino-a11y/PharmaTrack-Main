@@ -85,7 +85,7 @@ test('scheda Assistenza: consegne eliminate e percorsi', async ({ page }) => {
   const errori = await apriConsole(page);
   await page.getByTestId('scheda-assistenza').dispatchEvent('mousedown');
 
-  await expect(page.getByText('Consegne eliminate')).toBeVisible();
+  await expect(page.getByText('Consegne eliminate', { exact: true })).toBeVisible();
   await expect(page.getByText('Maria Rossi')).toBeVisible();
   await expect(page.getByText('Percorso di un fattorino')).toBeVisible();
   await expect(page.getByText('Scegli un fattorino per vedere il percorso.')).toBeVisible();
