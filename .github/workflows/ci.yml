@@ -89,7 +89,7 @@ jobs:
       # senza cache ogni giro riscarica 100 MB e ricasca nella stessa finestra
       # di rete cattiva.
       - name: Cache dei browser Playwright
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}

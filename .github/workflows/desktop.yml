@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: '1.21'
           cache: false
@@ -87,7 +87,7 @@ jobs:
           if [ "$nuovo" != "$vecchio" ]; then
             echo "::warning::l'eseguibile nel repository non è quello compilato adesso: rilanciare desktop/build.sh e committare"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: consegna-veloce-exe
           path: desktop/consegna-veloce/consegna-veloce.exe
